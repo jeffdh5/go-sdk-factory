@@ -45,7 +45,7 @@ jobs:
       ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
       ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
       ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
-      ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/anthropic-oidc.jwt
+      ANTHROPIC_IDENTITY_TOKEN_FILE: /tmp/anthropic-oidc.jwt
       AGENT_CMD: ${{ vars.AGENT_CMD || 'claude -p --allowedTools Bash,Read,Edit,Write,Glob,Grep' }}
       RFCBOT_KIT: ${{ github.workspace }}/.kit
       DRY: ${{ inputs.dry_run && '--dry-run' || '' }}
