@@ -18,7 +18,7 @@ import (
 	ops "google.golang.org/genai/interactions/models/operations"
 	dec "google.golang.org/genai/interactions/models/decisions"
 	ix "google.golang.org/genai/interactions/models/interactions"
-	"github.com/OWNER/go-sdk-factory/examples/gx"
+	"github.com/jeffdh5/go-sdk-factory/examples/gx"
 )
 
 var sent int64
@@ -193,7 +193,7 @@ func main() {
 			}, ""},
 	}
 
-	fmt.Printf("%-3s %-48s | %-30s | %s\n", "id", "invalid config", "raw generated client", "github.com/OWNER/go-sdk-factory/examples/gx")
+	fmt.Printf("%-3s %-48s | %-30s | %s\n", "id", "invalid config", "raw generated client", "github.com/jeffdh5/go-sdk-factory/examples/gx")
 	fmt.Println(strings.Repeat("-", 150))
 	for _, r := range rows {
 		rawS, gxS := "n/a", "n/a"

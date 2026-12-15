@@ -16,7 +16,7 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/OWNER/go-sdk-factory/examples/gx"
+	"github.com/jeffdh5/go-sdk-factory/examples/gx"
 )
 
 var (

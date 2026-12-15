@@ -1,4 +1,4 @@
-module github.com/OWNER/go-sdk-factory
+module github.com/jeffdh5/go-sdk-factory
 
 go 1.25
 

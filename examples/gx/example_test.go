@@ -13,7 +13,7 @@ import (
 	ix "google.golang.org/genai/interactions/models/interactions"
 	ops "google.golang.org/genai/interactions/models/operations"
 
-	"github.com/OWNER/go-sdk-factory/examples/gx"
+	"github.com/jeffdh5/go-sdk-factory/examples/gx"
 )
 
 const model = "gemini-3.8-flash"
@@ -592,7 +592,7 @@ func ExampleSchemaFor() {
 
 func ExampleRawOption() {
 	var o gx.RawOption = gx.WithRaw(func(r *ops.CreateInteractionRequest) {
-		r.Body.CreateModelInteraction.Labels = map[string]string{"team": "github.com/OWNER/go-sdk-factory/examples/gx"}
+		r.Body.CreateModelInteraction.Labels = map[string]string{"team": "github.com/jeffdh5/go-sdk-factory/examples/gx"}
 	})
 	c, done := newClient()
 	defer done()
@@ -601,7 +601,7 @@ func ExampleRawOption() {
 		log.Fatal(err)
 	}
 	fmt.Println(sent("labels"))
-	// Output: {"team":"github.com/OWNER/go-sdk-factory/examples/gx"}
+	// Output: {"team":"github.com/jeffdh5/go-sdk-factory/examples/gx"}
 }
 
 func ExampleWithRaw() {

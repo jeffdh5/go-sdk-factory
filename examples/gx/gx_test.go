@@ -12,7 +12,7 @@ import (
 	ix "google.golang.org/genai/interactions/models/interactions"
 	ops "google.golang.org/genai/interactions/models/operations"
 
-	"github.com/OWNER/go-sdk-factory/examples/gx"
+	"github.com/jeffdh5/go-sdk-factory/examples/gx"
 )
 
 func TestToolLoopStateless(t *testing.T) {
