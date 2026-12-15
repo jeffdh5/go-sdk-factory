@@ -442,7 +442,19 @@ def start_branch(repo, branch, dry_run):
 def commit_all(repo, msg, dry_run):
     if dry_run:
         return
-    git(repo, "add", "-A", "--", ".", ":!.rfcbot/upstream", ":!.rfcbot/work")
+    # keep bot scratch + the kit checkout out of commits without pathspec
+    # excludes (git errors on excludes that name ignored paths)
+    excl = os.path.join(repo, ".git", "info", "exclude")
+    os.makedirs(os.path.dirname(excl), exist_ok=True)
+    want = {".rfcbot/upstream/", ".rfcbot/work/"}
+    kit = os.path.relpath(os.path.abspath(KIT), os.path.abspath(repo))
+    if not kit.startswith(".."):
+        want.add(kit.rstrip("/") + "/")
+    have = set(open(excl).read().split()) if os.path.exists(excl) else set()
+    if want - have:
+        with open(excl, "a") as f:
+            f.write("\n" + "\n".join(sorted(want - have)) + "\n")
+    git(repo, "add", "-A")
     if git(repo, "status", "--porcelain", check=False).strip():
         git(repo, "commit", "-q", "-m", msg)
 
