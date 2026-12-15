@@ -41,6 +41,8 @@ import re
 import shlex
 import subprocess
 import sys
+import threading
+import urllib.request
 
 KIT = os.environ.get("RFCBOT_KIT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 META_RE = re.compile(r"<!-- rfcbot (\{.*?\}) -->", re.S)
@@ -113,6 +115,45 @@ def load_cfg(repo):
     return cfg
 
 
+def _fetch_github_oidc(path):
+    """Write a fresh GitHub OIDC token (audience: Anthropic API) to path.
+    GitHub tokens expire after ~5 minutes; the request URL works for the whole job."""
+    url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=https://api.anthropic.com"
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
+    token = json.load(urllib.request.urlopen(req, timeout=30))["value"]
+    tmp = path + ".tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        f.write(token)
+    os.replace(tmp, path)
+
+
+class FederatedToken:
+    """Keeps ANTHROPIC_IDENTITY_TOKEN_FILE fresh while the agent runs (workload identity
+    federation: no API key exists). The agent can read the short-lived JWT, but it never
+    gets the GitHub request token that mints new ones."""
+
+    def __init__(self):
+        self.path = os.environ.get("ANTHROPIC_IDENTITY_TOKEN_FILE")
+        self.on = bool(self.path and os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL"))
+        self.stop = threading.Event()
+
+    def __enter__(self):
+        if self.on:
+            _fetch_github_oidc(self.path)
+            threading.Thread(target=self._loop, daemon=True).start()
+        return self
+
+    def _loop(self):
+        while not self.stop.wait(180):
+            try:
+                _fetch_github_oidc(self.path)
+            except Exception as e:  # keep going; the SDK retries with the last good file
+                print(f"warning: OIDC refresh failed: {e}", file=sys.stderr)
+
+    def __exit__(self, *exc):
+        self.stop.set()
+
+
 def run_agent(prompt, cwd, dry_run):
     cmd = shlex.split(os.environ.get("AGENT_CMD") or
                       "claude -p --allowedTools Bash,Read,Edit,Write,Glob,Grep")
@@ -120,7 +161,8 @@ def run_agent(prompt, cwd, dry_run):
         print(f"[dry-run] would run agent: {cmd[0]} … ({len(prompt)} chars of prompt)")
         return
     env = {k: v for k, v in os.environ.items() if k not in AGENT_ENV_DROP}
-    r = subprocess.run(cmd + [prompt], cwd=cwd, text=True, env=env)
+    with FederatedToken():
+        r = subprocess.run(cmd + [prompt], cwd=cwd, text=True, env=env)
     if r.returncode != 0:
         raise RuntimeError(f"agent exited {r.returncode}")
 
