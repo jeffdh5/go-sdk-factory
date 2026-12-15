@@ -48,6 +48,12 @@ MARK = "<!-- rfcbot -->"
 LABEL = "rfcbot"
 SHA_RE = re.compile(r"\b[0-9a-f]{40}\b")
 CMD_RE = re.compile(r"^\s*/rfc\s+(approve|hold|resume)\b", re.I | re.M)
+# only people with write access steer the bot. on a public repo anyone can comment,
+# and the agent acts on feedback text, so everyone else is ignored.
+TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
+# the agent never sees GitHub credentials: it edits files, the bot does all pushing
+AGENT_ENV_DROP = {"GH_TOKEN", "GITHUB_TOKEN", "RFCBOT_TOKEN", "ACTIONS_RUNTIME_TOKEN",
+                  "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL"}
 
 
 # ---------------------------------------------------------------- helpers
@@ -113,7 +119,8 @@ def run_agent(prompt, cwd, dry_run):
     if dry_run:
         print(f"[dry-run] would run agent: {cmd[0]} … ({len(prompt)} chars of prompt)")
         return
-    r = subprocess.run(cmd + [prompt], cwd=cwd, text=True)
+    env = {k: v for k, v in os.environ.items() if k not in AGENT_ENV_DROP}
+    r = subprocess.run(cmd + [prompt], cwd=cwd, text=True, env=env)
     if r.returncode != 0:
         raise RuntimeError(f"agent exited {r.returncode}")
 
@@ -243,10 +250,10 @@ def events(pr):
     """Human comments and reviews, oldest first: (time, kind, author, body, state)."""
     ev = []
     for c in pr.get("comments", []):
-        if not is_bot_text(c.get("body")):
+        if c.get("authorAssociation") in TRUSTED and not is_bot_text(c.get("body")):
             ev.append((parse_time(c["createdAt"]), "comment", c["author"]["login"], c.get("body", ""), None))
     for r in pr.get("reviews", []):
-        if r.get("submittedAt") and not is_bot_text(r.get("body")):
+        if r.get("submittedAt") and r.get("authorAssociation") in TRUSTED and not is_bot_text(r.get("body")):
             ev.append((parse_time(r["submittedAt"]), "review", r["author"]["login"], r.get("body", ""), r.get("state")))
     return sorted(ev, key=lambda e: e[0])
 
@@ -358,12 +365,21 @@ def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:48]
 
 
+def push(repo, branch, force=False):
+    """Push with the bot's token. The checkout itself holds no credentials, so the
+    agent (which runs in the same checkout) can't push."""
+    slug_ = os.environ.get("GITHUB_REPOSITORY")
+    token = os.environ.get("GH_TOKEN")
+    target = f"https://x-access-token:{token}@github.com/{slug_}.git" if slug_ and token else "origin"
+    git(repo, "push", *(["-f"] if force else []), target, f"HEAD:refs/heads/{branch}")
+
+
 def open_pr(repo, branch, title, body, labels, dry_run):
     if dry_run:
         print(f"[dry-run] would open PR {title!r} from {branch} with labels {labels}")
         print(body)
         return
-    git(repo, "push", "-f", "origin", branch)
+    push(repo, branch, force=True)
     for l in labels:
         gh("label", "create", l, "--force", "--color", "5319e7", check=False)
     args = ["pr", "create", "--head", branch, "--title", title, "--body", body]
@@ -513,7 +529,7 @@ def address_feedback(pr, meta, feedback, cfg, repo, dry_run):
         go_checks(repo, cfg, dry_run)
     commit_all(repo, f"address review feedback (round {meta['round']})", dry_run)
     if not dry_run:
-        git(repo, "push", "origin", branch)
+        push(repo, branch)
     reply = open(reply_file).read().strip() if os.path.exists(reply_file) else "updated per feedback, see the new commit."
     t = now()
     meta.update(window_start=iso(t), last_bot_update=iso(t), round=meta["round"] + 1, nudged=False)
