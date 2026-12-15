@@ -4,7 +4,8 @@ turn a Python-first (or JS-first) SDK with handwritten logic into an idiomatic G
 
 - **the skill** (`skill/`): Go SDK taste as an agent skill. 32 rules, each with motivation, evidence and history in `RATIONALE.md`
 - **the eval set** (`evalset/`): 28 known generator and agent mistakes, each with an automatic check. runnable suite: in progress, see `evalset/EVALKIT_SPEC.md`
-- **the sync loop** (`sync/`): triage upstream commits, translate the ones in scope, deprecation radar, GitHub Action template
+- **the sync loop** (`sync/`): triage upstream commits, translate the ones in scope, deprecation radar
+- **rfcbot** (`bot/`): runs the loop unattended. upstream changes become PRs, public-API changes become RFCs first, and everything ships by lazy consensus (feedback gets addressed, silence after the window means go, removals need an explicit yes)
 - **the proof**: [evalsgo](https://github.com/jeffdh5/evalsgo), Agent Platform evals in Go, ported with this kit (initial port + 12 synced upstream commits, no human in the loop)
 
 ## use it on your own SDK slice

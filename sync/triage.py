@@ -17,11 +17,12 @@ The scope file lists, one per line, the reference method names the Go port
 covers (e.g. create_evaluation_run). Lines starting with # are comments.
 """
 import json
+import os
 import re
 import subprocess
 import sys
 
-WATCH = ("agentplatform/_genai/", "tests/unit/agentplatform/")
+WATCH = tuple(os.environ.get("TRIAGE_WATCH", "agentplatform/_genai/,tests/unit/agentplatform/").split(","))
 PY_ONLY_FILES = re.compile(r"_evals_visualization\.py$|_observability_data_converter\.py$")
 PY_ONLY_WORDS = re.compile(r"\b(show\(\)|visuali[sz]|html|dataframe|pandas|notebook|ipython|display)\b", re.I)
 
