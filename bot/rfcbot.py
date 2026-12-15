@@ -41,6 +41,8 @@ import re
 import shlex
 import subprocess
 import sys
+import threading
+import urllib.request
 
 KIT = os.environ.get("RFCBOT_KIT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 META_RE = re.compile(r"<!-- rfcbot (\{.*?\}) -->", re.S)
@@ -48,6 +50,12 @@ MARK = "<!-- rfcbot -->"
 LABEL = "rfcbot"
 SHA_RE = re.compile(r"\b[0-9a-f]{40}\b")
 CMD_RE = re.compile(r"^\s*/rfc\s+(approve|hold|resume)\b", re.I | re.M)
+# only people with write access steer the bot. on a public repo anyone can comment,
+# and the agent acts on feedback text, so everyone else is ignored.
+TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
+# the agent never sees GitHub credentials: it edits files, the bot does all pushing
+AGENT_ENV_DROP = {"GH_TOKEN", "GITHUB_TOKEN", "RFCBOT_TOKEN", "ACTIONS_RUNTIME_TOKEN",
+                  "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL"}
 
 
 # ---------------------------------------------------------------- helpers
@@ -107,13 +115,54 @@ def load_cfg(repo):
     return cfg
 
 
+def _fetch_github_oidc(path):
+    """Write a fresh GitHub OIDC token (audience: Anthropic API) to path.
+    GitHub tokens expire after ~5 minutes; the request URL works for the whole job."""
+    url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=https://api.anthropic.com"
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
+    token = json.load(urllib.request.urlopen(req, timeout=30))["value"]
+    tmp = path + ".tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        f.write(token)
+    os.replace(tmp, path)
+
+
+class FederatedToken:
+    """Keeps ANTHROPIC_IDENTITY_TOKEN_FILE fresh while the agent runs (workload identity
+    federation: no API key exists). The agent can read the short-lived JWT, but it never
+    gets the GitHub request token that mints new ones."""
+
+    def __init__(self):
+        self.path = os.environ.get("ANTHROPIC_IDENTITY_TOKEN_FILE")
+        self.on = bool(self.path and os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL"))
+        self.stop = threading.Event()
+
+    def __enter__(self):
+        if self.on:
+            _fetch_github_oidc(self.path)
+            threading.Thread(target=self._loop, daemon=True).start()
+        return self
+
+    def _loop(self):
+        while not self.stop.wait(180):
+            try:
+                _fetch_github_oidc(self.path)
+            except Exception as e:  # keep going; the SDK retries with the last good file
+                print(f"warning: OIDC refresh failed: {e}", file=sys.stderr)
+
+    def __exit__(self, *exc):
+        self.stop.set()
+
+
 def run_agent(prompt, cwd, dry_run):
     cmd = shlex.split(os.environ.get("AGENT_CMD") or
                       "claude -p --allowedTools Bash,Read,Edit,Write,Glob,Grep")
     if dry_run:
         print(f"[dry-run] would run agent: {cmd[0]} … ({len(prompt)} chars of prompt)")
         return
-    r = subprocess.run(cmd + [prompt], cwd=cwd, text=True)
+    env = {k: v for k, v in os.environ.items() if k not in AGENT_ENV_DROP}
+    with FederatedToken():
+        r = subprocess.run(cmd + [prompt], cwd=cwd, text=True, env=env)
     if r.returncode != 0:
         raise RuntimeError(f"agent exited {r.returncode}")
 
@@ -243,10 +292,10 @@ def events(pr):
     """Human comments and reviews, oldest first: (time, kind, author, body, state)."""
     ev = []
     for c in pr.get("comments", []):
-        if not is_bot_text(c.get("body")):
+        if c.get("authorAssociation") in TRUSTED and not is_bot_text(c.get("body")):
             ev.append((parse_time(c["createdAt"]), "comment", c["author"]["login"], c.get("body", ""), None))
     for r in pr.get("reviews", []):
-        if r.get("submittedAt") and not is_bot_text(r.get("body")):
+        if r.get("submittedAt") and r.get("authorAssociation") in TRUSTED and not is_bot_text(r.get("body")):
             ev.append((parse_time(r["submittedAt"]), "review", r["author"]["login"], r.get("body", ""), r.get("state")))
     return sorted(ev, key=lambda e: e[0])
 
@@ -358,12 +407,21 @@ def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:48]
 
 
+def push(repo, branch, force=False):
+    """Push with the bot's token. The checkout itself holds no credentials, so the
+    agent (which runs in the same checkout) can't push."""
+    slug_ = os.environ.get("GITHUB_REPOSITORY")
+    token = os.environ.get("GH_TOKEN")
+    target = f"https://x-access-token:{token}@github.com/{slug_}.git" if slug_ and token else "origin"
+    git(repo, "push", *(["-f"] if force else []), target, f"HEAD:refs/heads/{branch}")
+
+
 def open_pr(repo, branch, title, body, labels, dry_run):
     if dry_run:
         print(f"[dry-run] would open PR {title!r} from {branch} with labels {labels}")
         print(body)
         return
-    git(repo, "push", "-f", "origin", branch)
+    push(repo, branch, force=True)
     for l in labels:
         gh("label", "create", l, "--force", "--color", "5319e7", check=False)
     args = ["pr", "create", "--head", branch, "--title", title, "--body", body]
@@ -513,7 +571,7 @@ def address_feedback(pr, meta, feedback, cfg, repo, dry_run):
         go_checks(repo, cfg, dry_run)
     commit_all(repo, f"address review feedback (round {meta['round']})", dry_run)
     if not dry_run:
-        git(repo, "push", "origin", branch)
+        push(repo, branch)
     reply = open(reply_file).read().strip() if os.path.exists(reply_file) else "updated per feedback, see the new commit."
     t = now()
     meta.update(window_start=iso(t), last_bot_update=iso(t), round=meta["round"] + 1, nudged=False)

@@ -40,12 +40,18 @@ state lives in a hidden JSON block in each PR body, so the bot is stateless betw
 2. `UPSTREAM.md` must contain the 40-char upstream commit the port is synced to
 3. `.gitignore`: `.rfcbot/upstream/` and `.rfcbot/work/`
 4. copy `workflow-template.yml` to `.github/workflows/rfcbot.yml`
-5. secrets: `ANTHROPIC_API_KEY` (or set the `AGENT_CMD` variable to another agent CLI). optional `RFCBOT_TOKEN`: a fine-grained PAT so bot PRs trigger CI
+5. model access, no stored key: Claude Console → Workload identity → Connect workload → GitHub Actions. pin the rule to your owner (numeric ID), repo, `refs/heads/main` and `workflow` = `rfcbot`, enable it only in a workspace with a spend limit, and put the 4 IDs it shows (rule, organization, service account, workspace) in repo variables `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID`. the bot refreshes the short-lived GitHub OIDC token file while the agent runs. (or set `AGENT_CMD` to another agent CLI and give it its own credentials.) optional `RFCBOT_TOKEN`: a fine-grained PAT so bot PRs trigger CI
 6. repo setting: Actions → General → "Allow GitHub Actions to create and approve pull requests"
 7. dry run first: Actions → rfcbot → Run workflow → dry_run
 
 ## tests
 `python3 -m unittest bot/test_rfcbot.py` covers classification and every lazy-consensus decision.
+
+## security
+- only OWNER/MEMBER/COLLABORATOR comments steer the bot; everyone else is ignored
+- the agent never sees GitHub tokens and the checkout keeps no git credentials; only the bot pushes
+- no Anthropic API key exists: GitHub's per-run OIDC token is exchanged for a short-lived one, and the federation rule only matches this workflow on `main` in this repo
+- spend is capped by the workspace the rule targets
 
 ## known limits (v1)
 - one PR at a time: a slow RFC holds up later upstream changes. fine at this upstream's pace, revisit if it piles up
