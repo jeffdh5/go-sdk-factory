@@ -162,7 +162,9 @@ def run_agent(prompt, cwd, dry_run):
         return
     env = {k: v for k, v in os.environ.items() if k not in AGENT_ENV_DROP}
     with FederatedToken():
-        r = subprocess.run(cmd + [prompt], cwd=cwd, text=True, env=env)
+        # prompt goes on stdin: variadic flags like --allowedTools would
+        # otherwise swallow a trailing positional prompt
+        r = subprocess.run(cmd, input=prompt, cwd=cwd, text=True, env=env)
     if r.returncode != 0:
         raise RuntimeError(f"agent exited {r.returncode}")
 
