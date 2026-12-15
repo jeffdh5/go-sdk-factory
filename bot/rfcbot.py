@@ -416,6 +416,19 @@ def push(repo, branch, force=False):
     token = os.environ.get("GH_TOKEN")
     target = f"https://x-access-token:{token}@github.com/{slug_}.git" if slug_ and token else "origin"
     git(repo, "push", *(["-f"] if force else []), target, f"HEAD:refs/heads/{branch}")
+    kick_ci(branch)
+
+
+def kick_ci(branch):
+    """Pushes made with the built-in Actions token don't trigger other workflows,
+    but workflow_dispatch does. So dispatch CI on the branch; its checks land on
+    the branch head and show up on the PR. Set RFCBOT_CI_WORKFLOW="" to skip."""
+    wf = os.environ.get("RFCBOT_CI_WORKFLOW", "ci.yml")
+    if not wf or not os.environ.get("GITHUB_REPOSITORY"):
+        return
+    r = subprocess.run(["gh", "workflow", "run", wf, "--ref", branch], capture_output=True, text=True)
+    print(f"dispatched {wf} on {branch}" if r.returncode == 0
+          else f"warning: could not dispatch {wf} ({r.stderr.strip()})")
 
 
 def open_pr(repo, branch, title, body, labels, dry_run):

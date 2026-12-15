@@ -57,3 +57,4 @@ state lives in a hidden JSON block in each PR body, so the bot is stateless betw
 - one PR at a time: a slow RFC holds up later upstream changes. fine at this upstream's pace, revisit if it piles up
 - surface detection is name-based (`def`/`class` added or removed in `public_files`). a signature change on an existing method goes in as a sync PR; reviewers catch anything big
 - an approval given in the same round as other feedback is reset when the agent addresses that feedback; approve again after
+- CI on bot PRs: pushes made with the built-in Actions token don't trigger other workflows, so the bot dispatches your CI workflow (`RFCBOT_CI_WORKFLOW`, default `ci.yml`) on its branch after every push. your CI needs a `workflow_dispatch:` trigger and the bot workflow needs `actions: write`. a PAT in `RFCBOT_TOKEN` makes this unnecessary
