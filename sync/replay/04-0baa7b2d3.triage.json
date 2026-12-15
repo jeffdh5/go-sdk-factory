@@ -1,0 +1,22 @@
+{
+ "sha": "0baa7b2d3",
+ "subject": "fix: GenAI Client(evals) - Resolve RubricMetric.FINAL_RESPONSE_QUALITY to final_response_quality_v2 by default",
+ "bucket": "translate",
+ "reasons": [
+  "in-scope methods: RubricMetric",
+  "handwritten logic changes"
+ ],
+ "files": {
+  "generated": [],
+  "handwritten": [
+   "agentplatform/_genai/_evals_common.py",
+   "agentplatform/_genai/_evals_metric_loaders.py"
+  ],
+  "types": [],
+  "tests": [
+   "tests/unit/agentplatform/genai/replays/test_create_evaluation_run.py",
+   "tests/unit/agentplatform/genai/replays/test_evaluate.py",
+   "tests/unit/agentplatform/genai/test_evals.py"
+  ]
+ }
+}

@@ -1,0 +1,334 @@
+commit 41d1c1610af537e1540e10a173e22f90a26c00e8
+Subject: fix: GenAI Client(evals) - Send SessionInput.state as session_state in create_evaluation_run
+
+PiperOrigin-RevId: 1032298878
+
+
+diff --git a/agentplatform/_genai/evals.py b/agentplatform/_genai/evals.py
+index dfcf92375..7b5429b73 100644
+--- a/agentplatform/_genai/evals.py
++++ b/agentplatform/_genai/evals.py
+@@ -43,6 +43,66 @@ except ImportError:
+ logger = logging.getLogger("agentplatform_genai.evals")
+ 
+ 
++def _AgentRunConfig_from_vertex(
++    from_object: Union[dict[str, Any], object],
++    parent_object: Optional[dict[str, Any]] = None,
++) -> dict[str, Any]:
++    to_object: dict[str, Any] = {}
++    if getv(from_object, ["sessionInput"]) is not None:
++        setv(
++            to_object,
++            ["session_input"],
++            _SessionInput_from_vertex(getv(from_object, ["sessionInput"]), to_object),
++        )
++
++    if getv(from_object, ["agentEngine"]) is not None:
++        setv(to_object, ["agent_engine"], getv(from_object, ["agentEngine"]))
++
++    if getv(from_object, ["userSimulatorConfig"]) is not None:
++        setv(
++            to_object,
++            ["user_simulator_config"],
++            getv(from_object, ["userSimulatorConfig"]),
++        )
++
++    if getv(from_object, ["geminiAgentConfig"]) is not None:
++        setv(
++            to_object, ["gemini_agent_config"], getv(from_object, ["geminiAgentConfig"])
++        )
++
++    return to_object
++
++
++def _AgentRunConfig_to_vertex(
++    from_object: Union[dict[str, Any], object],
++    parent_object: Optional[dict[str, Any]] = None,
++) -> dict[str, Any]:
++    to_object: dict[str, Any] = {}
++    if getv(from_object, ["session_input"]) is not None:
++        setv(
++            to_object,
++            ["sessionInput"],
++            _SessionInput_to_vertex(getv(from_object, ["session_input"]), to_object),
++        )
++
++    if getv(from_object, ["agent_engine"]) is not None:
++        setv(to_object, ["agentEngine"], getv(from_object, ["agent_engine"]))
++
++    if getv(from_object, ["user_simulator_config"]) is not None:
++        setv(
++            to_object,
++            ["userSimulatorConfig"],
++            getv(from_object, ["user_simulator_config"]),
++        )
++
++    if getv(from_object, ["gemini_agent_config"]) is not None:
++        setv(
++            to_object, ["geminiAgentConfig"], getv(from_object, ["gemini_agent_config"])
++        )
++
++    return to_object
++
++
+ def _CreateEvaluationExperimentParameters_to_vertex(
+     from_object: Union[dict[str, Any], object],
+     parent_object: Optional[dict[str, Any]] = None,
+@@ -562,7 +622,13 @@ def _EvaluationRunInferenceConfig_from_vertex(
+         setv(to_object, ["prompt_template"], getv(from_object, ["promptTemplate"]))
+ 
+     if getv(from_object, ["agentRunConfig"]) is not None:
+-        setv(to_object, ["agent_run_config"], getv(from_object, ["agentRunConfig"]))
++        setv(
++            to_object,
++            ["agent_run_config"],
++            _AgentRunConfig_from_vertex(
++                getv(from_object, ["agentRunConfig"]), to_object
++            ),
++        )
+ 
+     if getv(from_object, ["agents"]) is not None:
+         setv(to_object, ["agent_configs"], getv(from_object, ["agents"]))
+@@ -585,7 +651,13 @@ def _EvaluationRunInferenceConfig_to_vertex(
+         setv(to_object, ["promptTemplate"], getv(from_object, ["prompt_template"]))
+ 
+     if getv(from_object, ["agent_run_config"]) is not None:
+-        setv(to_object, ["agentRunConfig"], getv(from_object, ["agent_run_config"]))
++        setv(
++            to_object,
++            ["agentRunConfig"],
++            _AgentRunConfig_to_vertex(
++                getv(from_object, ["agent_run_config"]), to_object
++            ),
++        )
+ 
+     if getv(from_object, ["agent_configs"]) is not None:
+         setv(to_object, ["agents"], getv(from_object, ["agent_configs"]))
+@@ -1143,6 +1215,34 @@ def _RubricBasedMetricSpec_to_vertex(
+     return to_object
+ 
+ 
++def _SessionInput_from_vertex(
++    from_object: Union[dict[str, Any], object],
++    parent_object: Optional[dict[str, Any]] = None,
++) -> dict[str, Any]:
++    to_object: dict[str, Any] = {}
++    if getv(from_object, ["userId"]) is not None:
++        setv(to_object, ["user_id"], getv(from_object, ["userId"]))
++
++    if getv(from_object, ["sessionState"]) is not None:
++        setv(to_object, ["state"], getv(from_object, ["sessionState"]))
++
++    return to_object
++
++
++def _SessionInput_to_vertex(
++    from_object: Union[dict[str, Any], object],
++    parent_object: Optional[dict[str, Any]] = None,
++) -> dict[str, Any]:
++    to_object: dict[str, Any] = {}
++    if getv(from_object, ["user_id"]) is not None:
++        setv(to_object, ["userId"], getv(from_object, ["user_id"]))
++
++    if getv(from_object, ["state"]) is not None:
++        setv(to_object, ["sessionState"], getv(from_object, ["state"]))
++
++    return to_object
++
++
+ def _UnifiedMetric_from_vertex(
+     from_object: Union[dict[str, Any], object],
+     parent_object: Optional[dict[str, Any]] = None,
+diff --git a/agentplatform/_genai/types/common.py b/agentplatform/_genai/types/common.py
+index b4b358388..760749787 100644
+--- a/agentplatform/_genai/types/common.py
++++ b/agentplatform/_genai/types/common.py
+@@ -2598,7 +2598,7 @@ class AgentRunConfig(_common.BaseModel):
+ class AgentRunConfigDict(TypedDict, total=False):
+     """Configuration for an Agent Run."""
+ 
+-    session_input: Optional[evals_types.SessionInput]
++    session_input: Optional[evals_types.SessionInputDict]
+     """The session input to get agent running results."""
+ 
+     agent_engine: Optional[str]
+diff --git a/agentplatform/_genai/types/evals.py b/agentplatform/_genai/types/evals.py
+index 23c2a22d7..599b256d2 100644
+--- a/agentplatform/_genai/types/evals.py
++++ b/agentplatform/_genai/types/evals.py
+@@ -36,6 +36,35 @@ class Importance(_common.CaseInSensitiveEnum):
+     """Low importance."""
+ 
+ 
++class SessionInput(_common.BaseModel):
++    """Input to initialize a session and run an agent, used for agent evaluation."""
++
++    user_id: Optional[str] = Field(default=None, description="""The user id.""")
++    state: Optional[dict[str, str]] = Field(
++        default=None, description="""The state of the session."""
++    )
++    app_name: Optional[str] = Field(
++        default=None,
++        description="""The name of the app, used for local ADK agent run Runner and Session.""",
++    )
++
++
++class SessionInputDict(TypedDict, total=False):
++    """Input to initialize a session and run an agent, used for agent evaluation."""
++
++    user_id: Optional[str]
++    """The user id."""
++
++    state: Optional[dict[str, str]]
++    """The state of the session."""
++
++    app_name: Optional[str]
++    """The name of the app, used for local ADK agent run Runner and Session."""
++
++
++SessionInputOrDict = Union[SessionInput, SessionInputDict]
++
++
+ class AgentConfig(_common.BaseModel):
+     """Represents configuration for an Agent."""
+ 
+@@ -489,35 +518,6 @@ class AgentInfoDict(TypedDict, total=False):
+ AgentInfoOrDict = Union[AgentInfo, AgentInfoDict]
+ 
+ 
+-class SessionInput(_common.BaseModel):
+-    """Input to initialize a session and run an agent, used for agent evaluation."""
+-
+-    user_id: Optional[str] = Field(default=None, description="""The user id.""")
+-    state: Optional[dict[str, str]] = Field(
+-        default=None, description="""The state of the session."""
+-    )
+-    app_name: Optional[str] = Field(
+-        default=None,
+-        description="""The name of the app, used for local ADK agent run Runner and Session.""",
+-    )
+-
+-
+-class SessionInputDict(TypedDict, total=False):
+-    """Input to initialize a session and run an agent, used for agent evaluation."""
+-
+-    user_id: Optional[str]
+-    """The user id."""
+-
+-    state: Optional[dict[str, str]]
+-    """The state of the session."""
+-
+-    app_name: Optional[str]
+-    """The name of the app, used for local ADK agent run Runner and Session."""
+-
+-
+-SessionInputOrDict = Union[SessionInput, SessionInputDict]
+-
+-
+ class UserScenario(_common.BaseModel):
+     """User scenario to help simulate multi-turn agent run results."""
+ 
+diff --git a/tests/unit/agentplatform/genai/test_evals.py b/tests/unit/agentplatform/genai/test_evals.py
+index 6d6f1230d..f039cb098 100644
+--- a/tests/unit/agentplatform/genai/test_evals.py
++++ b/tests/unit/agentplatform/genai/test_evals.py
+@@ -7241,6 +7241,50 @@ class TestSessionInput:
+         assert session_input.user_id == "user1"
+         assert session_input.state == {"key": "value"}
+ 
++    def test_agent_run_config_session_input_to_vertex(self):
++        inference_config = agentplatform_genai_types.EvaluationRunInferenceConfig(
++            agent_run_config=agentplatform_genai_types.AgentRunConfig(
++                agent_engine="projects/p/locations/l/reasoningEngines/1",
++                session_input=agentplatform_genai_types.evals.SessionInput(
++                    user_id="user1",
++                    state={"key": "value"},
++                    app_name="local_app",
++                ),
++            )
++        )
++
++        request = evals._EvaluationRunInferenceConfig_to_vertex(inference_config)
++
++        # The API field is `session_state`; `app_name` is local-only.
++        assert request["agentRunConfig"] == {
++            "agentEngine": "projects/p/locations/l/reasoningEngines/1",
++            "sessionInput": {
++                "userId": "user1",
++                "sessionState": {"key": "value"},
++            },
++        }
++
++    def test_agent_run_config_session_input_from_vertex(self):
++        response = {
++            "agentRunConfig": {
++                "agentEngine": "projects/p/locations/l/reasoningEngines/1",
++                "sessionInput": {
++                    "userId": "user1",
++                    "sessionState": {"key": "value"},
++                },
++            }
++        }
++
++        inference_config = (
++            agentplatform_genai_types.EvaluationRunInferenceConfig.model_validate(
++                evals._EvaluationRunInferenceConfig_from_vertex(response)
++            )
++        )
++
++        session_input = inference_config.agent_run_config.session_input
++        assert session_input.user_id == "user1"
++        assert session_input.state == {"key": "value"}
++
+ 
+ @pytest.mark.usefixtures("google_auth_mock")
+ class TestBuildEvaluationInstance:
+@@ -12857,10 +12901,10 @@ class TestCreateEvaluationRunGeminiAgent:
+         request_body = self._get_create_run_body()
+         agent_run_config = self._agent_run_config(request_body)
+         assert (
+-            agent_run_config["gemini_agent_config"]["gemini_agent"]
++            agent_run_config["geminiAgentConfig"]["gemini_agent"]
+             == _TEST_GEMINI_AGENT
+         )
+-        assert "agent_engine" not in agent_run_config
++        assert "agentEngine" not in agent_run_config
+         # agent_info.name overrides the default candidate name.
+         inference_configs = request_body["inferenceConfigs"]
+         assert "gemini-agent" in inference_configs
+@@ -12890,8 +12934,8 @@ class TestCreateEvaluationRunGeminiAgent:
+ 
+         request_body = self._get_create_run_body()
+         agent_run_config = self._agent_run_config(request_body)
+-        assert "gemini_agent_config" not in agent_run_config
+-        assert agent_run_config["agent_engine"] == _TEST_AGENT_ENGINE
++        assert "geminiAgentConfig" not in agent_run_config
++        assert agent_run_config["agentEngine"] == _TEST_AGENT_ENGINE
+         # agent_info.name overrides the default candidate name.
+         inference_configs = request_body["inferenceConfigs"]
+         assert "ae-agent" in inference_configs
+@@ -12923,10 +12967,10 @@ class TestCreateEvaluationRunGeminiAgent:
+         request_body = self._get_create_run_body()
+         agent_run_config = self._agent_run_config(request_body)
+         assert (
+-            agent_run_config["gemini_agent_config"]["gemini_agent"]
++            agent_run_config["geminiAgentConfig"]["gemini_agent"]
+             == _TEST_GEMINI_AGENT
+         )
+-        assert "agent_engine" not in agent_run_config
++        assert "agentEngine" not in agent_run_config
+         # Default candidate name should match the constant.
+         inference_configs = request_body["inferenceConfigs"]
+         assert _evals_common._DEFAULT_CANDIDATE_NAME in inference_configs
+@@ -12983,8 +13027,8 @@ class TestCreateEvaluationRunGeminiAgent:
+ 
+         request_body = self._get_create_run_body()
+         agent_run_config = self._agent_run_config(request_body)
+-        assert agent_run_config["agent_engine"] == _TEST_AGENT_ENGINE
+-        assert "gemini_agent_config" not in agent_run_config
++        assert agent_run_config["agentEngine"] == _TEST_AGENT_ENGINE
++        assert "geminiAgentConfig" not in agent_run_config
+         # Default candidate name should match the constant.
+         inference_configs = request_body["inferenceConfigs"]
+         assert _evals_common._DEFAULT_CANDIDATE_NAME in inference_configs

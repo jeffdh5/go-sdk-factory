@@ -1,0 +1,12 @@
+commit b9fe3278f16b4bf08c83a1d94b447b3dc0611ac6
+Date: Thu Dec 10 14:22:49 2026 -0800
+Subject: feat: GenAI Client(evals) - Add Harbor run config types to evaluation runs
+
+PiperOrigin-RevId: 1041456004
+
+
+ agentplatform/_genai/evals.py                |   9 ++
+ agentplatform/_genai/types/__init__.py       |  24 +++++
+ agentplatform/_genai/types/common.py         | 141 ++++++++++++++++++++++++++
+ tests/unit/agentplatform/genai/test_evals.py | 145 +++++++++++++++++++++++++++
+ 4 files changed, 319 insertions(+)

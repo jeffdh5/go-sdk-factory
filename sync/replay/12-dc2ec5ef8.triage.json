@@ -1,0 +1,26 @@
+{
+ "sha": "dc2ec5ef8",
+ "subject": "feat: GenAI Client(evals) - Default predefined metrics to their latest versions",
+ "bucket": "translate",
+ "reasons": [
+  "in-scope methods: RubricMetric, PrebuiltMetric",
+  "handwritten logic changes"
+ ],
+ "files": {
+  "generated": [],
+  "handwritten": [
+   "agentplatform/_genai/_evals_common.py",
+   "agentplatform/_genai/_evals_constant.py",
+   "agentplatform/_genai/_evals_metric_handlers.py",
+   "agentplatform/_genai/_evals_metric_loaders.py"
+  ],
+  "types": [],
+  "tests": [
+   "tests/unit/agentplatform/genai/replays/test_batch_evaluate.py",
+   "tests/unit/agentplatform/genai/replays/test_evaluate.py",
+   "tests/unit/agentplatform/genai/replays/test_evaluate_instances.py",
+   "tests/unit/agentplatform/genai/replays/test_evaluate_predefined_metrics.py",
+   "tests/unit/agentplatform/genai/test_evals.py"
+  ]
+ }
+}

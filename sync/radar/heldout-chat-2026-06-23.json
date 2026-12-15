@@ -1,0 +1,58 @@
+{
+ "repo": "/tmp/gk",
+ "package": [
+  "js/ai/src"
+ ],
+ "sweep_files": 20,
+ "usage_paths": [
+  "js/testapps",
+  "js/doc-snippets",
+  "samples"
+ ],
+ "as_of": "2026-06-23",
+ "features": {
+  "generate": {
+   "paths": [
+    "js/ai/src/generate.ts",
+    "js/ai/src/generate"
+   ],
+   "main": "export async function generate\\b",
+   "usage": "ai\\.generate\\("
+  },
+  "tool": {
+   "paths": [
+    "js/ai/src/tool.ts"
+   ],
+   "main": "export function defineTool",
+   "usage": "defineTool\\("
+  },
+  "prompt": {
+   "paths": [
+    "js/ai/src/prompt.ts"
+   ],
+   "main": "export function definePrompt",
+   "usage": "definePrompt\\(|ai\\.prompt\\("
+  },
+  "embedder": {
+   "paths": [
+    "js/ai/src/embedder.ts"
+   ],
+   "main": "export function defineEmbedder",
+   "usage": "ai\\.embed\\(|defineEmbedder"
+  },
+  "chat": {
+   "paths": [
+    "js/ai/src/chat.ts"
+   ],
+   "main": "export class Chat",
+   "usage": "\\.chat\\(|createSession\\("
+  },
+  "session": {
+   "paths": [
+    "js/ai/src/session.ts"
+   ],
+   "main": "export class Session",
+   "usage": "createSession\\(|loadSession\\("
+  }
+ }
+}

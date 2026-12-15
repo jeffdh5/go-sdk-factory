@@ -1,0 +1,22 @@
+commit dc2ec5ef82899a3978a65b761bf21c30ed389538
+Date: Mon Dec 14 10:44:36 2026 -0800
+Subject: feat: GenAI Client(evals) - Default predefined metrics to their latest versions
+
+Unversioned `types.RubricMetric` properties and metric names now resolve to the
+latest predefined metric version (e.g. `general_quality_v3`). Outside the `us`
+and `eu` regions, set `allow_cross_region_model=True` or pin a version, e.g.
+`types.RubricMetric.GENERAL_QUALITY(version="v1")`.
+
+PiperOrigin-RevId: 1044235490
+
+
+ agentplatform/_genai/_evals_common.py              |   3 +
+ agentplatform/_genai/_evals_constant.py            |  61 ++++++----
+ agentplatform/_genai/_evals_metric_handlers.py     |   6 +-
+ agentplatform/_genai/_evals_metric_loaders.py      |  32 ++---
+ .../genai/replays/test_batch_evaluate.py           |   4 +-
+ .../agentplatform/genai/replays/test_evaluate.py   |  20 ++--
+ .../genai/replays/test_evaluate_instances.py       |   2 +-
+ .../replays/test_evaluate_predefined_metrics.py    |  34 +++---
+ tests/unit/agentplatform/genai/test_evals.py       | 130 +++++++++++++++------
+ 9 files changed, 190 insertions(+), 102 deletions(-)

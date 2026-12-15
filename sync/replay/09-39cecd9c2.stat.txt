@@ -1,0 +1,14 @@
+commit 39cecd9c24fa90239acdce738b163c8358679932
+Date: Thu Dec 10 18:08:43 2026 -0800
+Subject: feat: GenAI Client(evals) - Import a Harbor dataset in create_evaluation_run
+
+PiperOrigin-RevId: 1041629033
+
+
+ agentplatform/_genai/_evals_common.py              |  86 +++++
+ agentplatform/_genai/evals.py                      |  97 ++++++
+ agentplatform/_genai/types/__init__.py             |   6 +-
+ agentplatform/_genai/types/common.py               |  45 +--
+ .../genai/replays/test_create_evaluation_run.py    |  50 +++
+ tests/unit/agentplatform/genai/test_evals.py       | 368 +++++++++++++++++++++
+ 6 files changed, 630 insertions(+), 22 deletions(-)

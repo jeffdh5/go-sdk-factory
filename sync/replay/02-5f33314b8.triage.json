@@ -1,0 +1,23 @@
+{
+ "sha": "5f33314b8",
+ "subject": "feat: GenAI Client(evals) - Add get_import_evaluation_set_operation to poll an evaluation set import",
+ "bucket": "translate",
+ "reasons": [
+  "in-scope methods: import_evaluation_set, get_import_evaluation_set_operation, list_evaluation_experiments",
+  "type changes"
+ ],
+ "files": {
+  "generated": [
+   "agentplatform/_genai/evals.py"
+  ],
+  "handwritten": [],
+  "types": [
+   "agentplatform/_genai/types/__init__.py",
+   "agentplatform/_genai/types/common.py"
+  ],
+  "tests": [
+   "tests/unit/agentplatform/genai/replays/test_get_import_evaluation_set_operation.py",
+   "tests/unit/agentplatform/genai/test_evals.py"
+  ]
+ }
+}

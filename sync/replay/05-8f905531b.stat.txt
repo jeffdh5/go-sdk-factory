@@ -1,0 +1,10 @@
+commit 8f905531b4ccb5476ee6caa10b3ca487f715a764
+Date: Mon Dec 7 14:58:08 2026 -0800
+Subject: fix: GenAI Client(evals) - escape HTML labels in visualization reports
+
+PiperOrigin-RevId: 1038494198
+
+
+ agentplatform/_genai/_evals_visualization.py | 39 +++++++++++++++++++++++-----
+ tests/unit/agentplatform/genai/test_evals.py | 36 ++++++++++++++++++++++---
+ 2 files changed, 65 insertions(+), 10 deletions(-)

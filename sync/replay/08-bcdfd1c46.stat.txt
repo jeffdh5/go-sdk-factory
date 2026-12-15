@@ -1,0 +1,13 @@
+commit bcdfd1c46b36e503a059b07e46b9d54d5a68bcf1
+Date: Thu Dec 10 16:55:20 2026 -0800
+Subject: feat: GenAI Client(evals) - Support Harbor coding agents in create_evaluation_run
+
+PiperOrigin-RevId: 1041579810
+
+
+ agentplatform/_genai/_evals_common.py              |  98 ++++++-
+ agentplatform/_genai/evals.py                      |  73 +++++-
+ agentplatform/_genai/types/common.py               |  27 +-
+ .../genai/replays/test_create_evaluation_run.py    |  71 +++++
+ tests/unit/agentplatform/genai/test_evals.py       | 288 +++++++++++++++++++++
+ 5 files changed, 537 insertions(+), 20 deletions(-)

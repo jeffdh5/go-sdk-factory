@@ -1,0 +1,866 @@
+commit bcdfd1c46b36e503a059b07e46b9d54d5a68bcf1
+Subject: feat: GenAI Client(evals) - Support Harbor coding agents in create_evaluation_run
+
+PiperOrigin-RevId: 1041579810
+
+
+diff --git a/agentplatform/_genai/_evals_common.py b/agentplatform/_genai/_evals_common.py
+index f3f490291..6012b1f31 100644
+--- a/agentplatform/_genai/_evals_common.py
++++ b/agentplatform/_genai/_evals_common.py
+@@ -579,6 +579,7 @@ def _resolve_inference_configs(
+         dict[str, types.EvaluationRunInferenceConfigOrDict]
+     ] = None,
+     parsed_agent_info: Optional[types.evals.AgentInfo] = None,
++    dest: Optional[str] = None,
+ ) -> Optional[dict[str, types.EvaluationRunInferenceConfigOrDict]]:
+     """Resolves inference configs for the evaluation run."""
+     # Resolve agent config
+@@ -607,7 +608,10 @@ def _resolve_inference_configs(
+                 config.agent_configs = parsed_agent_info.agents
+ 
+     if inference_configs:
+-        for inference_config in inference_configs.values():
++        # Harbor configs are replaced with resolved copies in this new dict, so
++        # that a caller can reuse its dict with another `dest`.
++        resolved_configs = dict(inference_configs)
++        for candidate_name, inference_config in inference_configs.items():
+             model_val = (
+                 inference_config.get("model")
+                 if isinstance(inference_config, dict)
+@@ -621,6 +625,17 @@ def _resolve_inference_configs(
+                     inference_config["model"] = normalized_model
+                 else:
+                     inference_config.model = normalized_model
++            harbor_run_config = (
++                inference_config.get("harbor_run_config")
++                if isinstance(inference_config, dict)
++                else inference_config.harbor_run_config
++            )
++            if harbor_run_config is not None:
++                # Harbor tasks have no prompt, so no prompt template applies.
++                resolved_configs[candidate_name] = _resolve_harbor_inference_config(
++                    api_client, inference_config, dest
++                )
++                continue
+             prompt_template_val = (
+                 inference_config.get("prompt_template")
+                 if isinstance(inference_config, dict)
+@@ -646,9 +661,87 @@ def _resolve_inference_configs(
+                         inference_config.prompt_template = (
+                             prompt_template_to_set.model_dump(exclude_none=True)
+                         )
++        return resolved_configs
+     return inference_configs
+ 
+ 
++def _resolve_harbor_inference_config(
++    api_client: BaseApiClient,
++    inference_config: types.EvaluationRunInferenceConfigOrDict,
++    dest: Optional[str],
++) -> types.EvaluationRunInferenceConfig:
++    """Returns a copy of a Harbor inference config with defaults filled in.
++
++    The copy has a full `agent_model` name, an `agent_model_config` (empty if
++    not set), and a `harbor_output_config` (`dest` if not set).
++    """
++    config = types.EvaluationRunInferenceConfig.model_validate(inference_config)
++    harbor_run_config = config.harbor_run_config
++    harbor_updates: dict[str, Any] = {}
++    if harbor_run_config.coding_agent:
++        coding_agent = harbor_run_config.coding_agent
++        agent_model_config = coding_agent.agent_model_config
++        if agent_model_config is None:
++            # The service requires the field. An empty config is valid for a
++            # model without thinking levels; for other models, the service
++            # error lists the levels to choose from.
++            agent_model_config = genai_types.GenerationConfig()
++        harbor_updates["coding_agent"] = coding_agent.model_copy(
++            update={
++                "agent_model": _normalize_harbor_agent_model(
++                    coding_agent.agent_model, api_client
++                ),
++                "agent_model_config": agent_model_config,
++            }
++        )
++    if harbor_run_config.harbor_output_config is None and dest:
++        harbor_updates["harbor_output_config"] = genai_types.OutputConfig(
++            gcs_destination=genai_types.GcsDestination(output_uri_prefix=dest)
++        )
++    return config.model_copy(
++        update={
++            "harbor_run_config": harbor_run_config.model_copy(update=harbor_updates)
++        }
++    )
++
++
++def _normalize_harbor_agent_model(
++    agent_model: Optional[str], api_client: BaseApiClient
++) -> Optional[str]:
++    """Expands a short Harbor agent model name to a full model resource name.
++
++    Accepts `publishers/{publisher}/models/{model}`, the Harbor form
++    `{publisher}/{model}` for the `google` and `anthropic` publishers, and a
++    model ID that starts with `gemini-` or `claude-`. The coding agent calls the
++    model in the location of the name, and all supported models serve from
++    `global`, so short names get `global`, not the client location. Other names
++    do not change: the service rejects an unsupported model and lists the
++    supported ones.
++    """
++    if not agent_model or agent_model.startswith("projects/"):
++        return agent_model
++    publisher, _, model_id = agent_model.rpartition("/")
++    if agent_model.startswith("publishers/"):
++        model_path = agent_model
++    elif publisher in ("google", "anthropic") and model_id:
++        model_path = f"publishers/{publisher}/models/{model_id}"
++    elif not publisher and model_id.startswith("gemini-"):
++        model_path = f"publishers/google/models/{model_id}"
++    elif not publisher and model_id.startswith("claude-"):
++        model_path = f"publishers/anthropic/models/{model_id}"
++    else:
++        return agent_model
++    project = getattr(api_client, "project", None)
++    if not project:
++        raise ValueError(
++            f"Cannot expand agent_model '{agent_model}' to a full model name"
++            " because the client has no project. Set the project on the"
++            " client, or pass a full name:"
++            " 'projects/{project}/locations/{location}/publishers/{publisher}/models/{model}'."
++        )
++    return f"projects/{project}/locations/global/{model_path}"
++
++
+ def _is_gemini_agent_resource(agent: str) -> bool:
+     """Returns True if `agent` is a Gemini Agent resource name.
+ 
+@@ -2936,7 +3029,8 @@ def _prebuilt_evaluation_run_metric(
+ 
+ 
+ def _resolve_evaluation_run_metrics(
+-    metrics: Union[list[types.EvaluationRunMetric], list[types.Metric]], api_client: Any
++    metrics: Optional[Union[list[types.EvaluationRunMetric], list[types.Metric]]],
++    api_client: Any,
+ ) -> list[types.EvaluationRunMetric]:
+     """Resolves a list of evaluation run metric instances, loading RubricMetric if necessary."""
+     if not metrics:
+diff --git a/agentplatform/_genai/evals.py b/agentplatform/_genai/evals.py
+index d2a17d716..d3f079573 100644
+--- a/agentplatform/_genai/evals.py
++++ b/agentplatform/_genai/evals.py
+@@ -230,6 +230,9 @@ def _CreateEvaluationRunParameters_to_vertex(
+     if getv(from_object, ["encryption_spec"]) is not None:
+         setv(to_object, ["encryptionSpec"], getv(from_object, ["encryption_spec"]))
+ 
++    if getv(from_object, ["service_account"]) is not None:
++        setv(to_object, ["serviceAccount"], getv(from_object, ["service_account"]))
++
+     if getv(from_object, ["config"]) is not None:
+         setv(to_object, ["config"], getv(from_object, ["config"]))
+ 
+@@ -1681,6 +1684,7 @@ class Evals(_api_module.BaseModule):
+         analysis_configs: Optional[list[types.AnalysisConfigOrDict]] = None,
+         evaluation_experiment: Optional[str] = None,
+         encryption_spec: Optional[genai_types.EncryptionSpecOrDict] = None,
++        service_account: Optional[str] = None,
+         config: Optional[types.CreateEvaluationRunConfigOrDict] = None,
+     ) -> types.EvaluationRun:
+         """
+@@ -1697,6 +1701,7 @@ class Evals(_api_module.BaseModule):
+             analysis_configs=analysis_configs,
+             evaluation_experiment=evaluation_experiment,
+             encryption_spec=encryption_spec,
++            service_account=service_account,
+             config=config,
+         )
+ 
+@@ -3787,7 +3792,7 @@ class Evals(_api_module.BaseModule):
+         *,
+         dataset: Union[types.EvaluationRunDataSource, types.EvaluationDataset],
+         dest: str,
+-        metrics: list[types.EvaluationRunMetricOrDict],
++        metrics: Optional[list[types.EvaluationRunMetricOrDict]] = None,
+         name: Optional[str] = None,
+         display_name: Optional[str] = None,
+         evaluation_experiment: Optional[str] = None,
+@@ -3802,14 +3807,20 @@ class Evals(_api_module.BaseModule):
+         loss_analysis_configs: Optional[list[types.LossAnalysisConfigOrDict]] = None,
+         red_teaming_config: Optional[types.RedTeamingAnalysisConfigOrDict] = None,
+         encryption_spec: Optional[genai_types.EncryptionSpecOrDict] = None,
++        service_account: Optional[str] = None,
+         config: Optional[types.CreateEvaluationRunConfigOrDict] = None,
+     ) -> types.EvaluationRun:
+         """Creates an EvaluationRun.
+ 
+         Args:
+            dataset: The dataset to evaluate. Either an EvaluationRunDataSource or an EvaluationDataset.
+-           dest: The GCS URI prefix to write the evaluation results to.
+-           metrics: The list of metrics to evaluate.
++           dest: The GCS URI prefix to write the evaluation results to. Inference
++               configs that set `harbor_run_config` without
++               `harbor_run_config.harbor_output_config` also write their Harbor
++               output there.
++           metrics: The list of metrics to evaluate. If not set, the run only runs
++               inference, for example to run a coding agent on Harbor tasks. The
++               service requires metrics if `dataset` sets `bigquery_request_set`.
+            name: The name of the evaluation run.
+            display_name: The display name of the evaluation run.
+            evaluation_experiment: The resource name of an existing
+@@ -3845,6 +3856,13 @@ class Evals(_api_module.BaseModule):
+                name.
+                Example:
+                {"candidate-1": types.EvaluationRunInferenceConfig(model="gemini-flash-latest")}
++               To run a coding agent on the Harbor tasks of an evaluation set, set
++               `harbor_run_config` and `service_account`. This method expands a
++               short `coding_agent.agent_model`, for example `gemini-3.8-flash`,
++               with the client's project and the `global` location. If
++               `coding_agent.agent_model_config` is not set, it sends an empty
++               config. If `harbor_run_config.harbor_output_config` is not set, it
++               uses `dest`.
+            labels: The labels to apply to the evaluation run.
+            loss_analysis_metrics: This field is experimental and may change in future
+                versions. Optional list of metrics to run loss analysis on. The
+@@ -3867,6 +3885,11 @@ class Evals(_api_module.BaseModule):
+                advanced options like ``predefined_taxonomy`` and
+               ``max_top_cluster_count``. Mutually exclusive with
+               ``loss_analysis_metrics``.
++           service_account: The service account that the evaluation run uses to
++               access Google Cloud resources. Required if an inference config sets
++               `harbor_run_config`: the Harbor tasks run as this service account.
++               The caller needs the `iam.serviceAccounts.actAs` permission on it,
++               for example through the `roles/iam.serviceAccountUser` role.
+           config: The configuration for the evaluation run.
+             - allow_cross_region_model: Allows the evaluation run to use cross
+               region models. When this flag is set, the service may route traffic to
+@@ -3951,7 +3974,7 @@ class Evals(_api_module.BaseModule):
+         # Validate metrics are supported for Managed Agent evaluation.
+         # Pass metrics directly; _validate_managed_agent_metrics handles both
+         # EvaluationRunMetric (.metric field) and Metric (.name field).
+-        _evals_common._validate_managed_agent_metrics(agent, metrics)
++        _evals_common._validate_managed_agent_metrics(agent, metrics or [])
+         resolved_dataset = _evals_common._resolve_dataset(
+             self._api_client, dataset, dest, parsed_agent_info
+         )
+@@ -3976,7 +3999,11 @@ class Evals(_api_module.BaseModule):
+             allow_cross_region_model=getattr(config, "allow_cross_region_model", None),
+         )
+         resolved_inference_configs = _evals_common._resolve_inference_configs(
+-            self._api_client, resolved_dataset, inference_configs, parsed_agent_info
++            self._api_client,
++            resolved_dataset,
++            inference_configs,
++            parsed_agent_info,
++            dest=dest,
+         )
+         resolved_labels = _evals_common._add_evaluation_run_labels(labels, agent)
+         resolved_display_name = display_name or name or f"evaluation_run_{uuid.uuid4()}"
+@@ -4001,6 +4028,7 @@ class Evals(_api_module.BaseModule):
+             analysis_configs=resolved_analysis_configs,
+             labels=resolved_labels,
+             encryption_spec=encryption_spec,
++            service_account=service_account,
+             config=config,
+         )
+ 
+@@ -4805,6 +4833,7 @@ class AsyncEvals(_api_module.BaseModule):
+         analysis_configs: Optional[list[types.AnalysisConfigOrDict]] = None,
+         evaluation_experiment: Optional[str] = None,
+         encryption_spec: Optional[genai_types.EncryptionSpecOrDict] = None,
++        service_account: Optional[str] = None,
+         config: Optional[types.CreateEvaluationRunConfigOrDict] = None,
+     ) -> types.EvaluationRun:
+         """
+@@ -4821,6 +4850,7 @@ class AsyncEvals(_api_module.BaseModule):
+             analysis_configs=analysis_configs,
+             evaluation_experiment=evaluation_experiment,
+             encryption_spec=encryption_spec,
++            service_account=service_account,
+             config=config,
+         )
+ 
+@@ -6551,7 +6581,7 @@ class AsyncEvals(_api_module.BaseModule):
+         *,
+         dataset: Union[types.EvaluationRunDataSource, types.EvaluationDataset],
+         dest: str,
+-        metrics: list[types.EvaluationRunMetricOrDict],
++        metrics: Optional[list[types.EvaluationRunMetricOrDict]] = None,
+         name: Optional[str] = None,
+         display_name: Optional[str] = None,
+         evaluation_experiment: Optional[str] = None,
+@@ -6566,14 +6596,20 @@ class AsyncEvals(_api_module.BaseModule):
+         loss_analysis_metrics: Optional[list[Union[str, types.MetricOrDict]]] = None,
+         loss_analysis_configs: Optional[list[types.LossAnalysisConfigOrDict]] = None,
+         encryption_spec: Optional[genai_types.EncryptionSpecOrDict] = None,
++        service_account: Optional[str] = None,
+         config: Optional[types.CreateEvaluationRunConfigOrDict] = None,
+     ) -> types.EvaluationRun:
+         """Creates an EvaluationRun.
+ 
+         Args:
+           dataset: The dataset to evaluate. Either an EvaluationRunDataSource or an EvaluationDataset.
+-          dest: The GCS URI prefix to write the evaluation results to.
+-          metrics: The list of metrics to evaluate.
++          dest: The GCS URI prefix to write the evaluation results to. Inference
++              configs that set `harbor_run_config` without
++              `harbor_run_config.harbor_output_config` also write their Harbor
++              output there.
++          metrics: The list of metrics to evaluate. If not set, the run only runs
++              inference, for example to run a coding agent on Harbor tasks. The
++              service requires metrics if `dataset` sets `bigquery_request_set`.
+           name: The name of the evaluation run.
+           display_name: The display name of the evaluation run.
+           evaluation_experiment: The resource name of an existing
+@@ -6609,6 +6645,13 @@ class AsyncEvals(_api_module.BaseModule):
+               name.
+               Example:
+               {"candidate-1": types.EvaluationRunInferenceConfig(model="gemini-flash-latest")}
++              To run a coding agent on the Harbor tasks of an evaluation set, set
++              `harbor_run_config` and `service_account`. This method expands a
++              short `coding_agent.agent_model`, for example `gemini-3.8-flash`,
++              with the client's project and the `global` location. If
++              `coding_agent.agent_model_config` is not set, it sends an empty
++              config. If `harbor_run_config.harbor_output_config` is not set, it
++              uses `dest`.
+           red_teaming_config: This field is experimental and may change in future
+               versions. Optional configuration for automated Agent Red Teaming
+               analysis. Specifies attack categories and vulnerable tools to
+@@ -6636,6 +6679,11 @@ class AsyncEvals(_api_module.BaseModule):
+               advanced options like ``predefined_taxonomy`` and
+               ``max_top_cluster_count``. Mutually exclusive with
+               ``loss_analysis_metrics``.
++          service_account: The service account that the evaluation run uses to
++              access Google Cloud resources. Required if an inference config sets
++              `harbor_run_config`: the Harbor tasks run as this service account.
++              The caller needs the `iam.serviceAccounts.actAs` permission on it,
++              for example through the `roles/iam.serviceAccountUser` role.
+           config: The configuration for the evaluation run.
+             - allow_cross_region_model: Opt-in flag to authorize cross-region
+               routing for model inference. Applies to both scraping and evaluation.
+@@ -6715,7 +6763,7 @@ class AsyncEvals(_api_module.BaseModule):
+         # Validate metrics are supported for Managed Agent evaluation.
+         # Pass metrics directly; _validate_managed_agent_metrics handles both
+         # EvaluationRunMetric (.metric field) and Metric (.name field).
+-        _evals_common._validate_managed_agent_metrics(agent, metrics)
++        _evals_common._validate_managed_agent_metrics(agent, metrics or [])
+         resolved_dataset = _evals_common._resolve_dataset(
+             self._api_client, dataset, dest, parsed_agent_info
+         )
+@@ -6740,7 +6788,11 @@ class AsyncEvals(_api_module.BaseModule):
+             allow_cross_region_model=getattr(config, "allow_cross_region_model", None),
+         )
+         resolved_inference_configs = _evals_common._resolve_inference_configs(
+-            self._api_client, resolved_dataset, inference_configs, parsed_agent_info
++            self._api_client,
++            resolved_dataset,
++            inference_configs,
++            parsed_agent_info,
++            dest=dest,
+         )
+         resolved_labels = _evals_common._add_evaluation_run_labels(labels, agent)
+         resolved_display_name = display_name or name or f"evaluation_run_{uuid.uuid4()}"
+@@ -6766,6 +6818,7 @@ class AsyncEvals(_api_module.BaseModule):
+             analysis_configs=resolved_analysis_configs,
+             labels=resolved_labels,
+             encryption_spec=encryption_spec,
++            service_account=service_account,
+             config=config,
+         )
+ 
+diff --git a/agentplatform/_genai/types/common.py b/agentplatform/_genai/types/common.py
+index b3a3538c0..6b742e23f 100644
+--- a/agentplatform/_genai/types/common.py
++++ b/agentplatform/_genai/types/common.py
+@@ -2752,11 +2752,11 @@ class HarborCodingAgent(_common.BaseModel):
+     )
+     agent_model: Optional[str] = Field(
+         default=None,
+-        description="""The model that the coding agent calls. Format: `projects/{project}/locations/{location}/publishers/{publisher}/models/{model}`. The publisher is `google` or `anthropic`. To use a Claude model, enable it in Model Garden for the project of the evaluation run. If the model is not supported, the evaluation run is not created, and the error lists the supported models.""",
++        description="""The model that the coding agent calls. Format: `projects/{project}/locations/{location}/publishers/{publisher}/models/{model}`. `create_evaluation_run` also accepts a shorter name: `publishers/{publisher}/models/{model}`, `{publisher}/{model}`, or a model ID that starts with `gemini-` or `claude-`, for example `gemini-3.8-flash`. It adds the project of the client and the `global` location. The publisher is `google` or `anthropic`. To use a Claude model, enable it in Model Garden for the project of the evaluation run. If the model is not supported, the evaluation run is not created, and the error lists the supported models.""",
+     )
+     agent_model_config: Optional[genai_types.GenerationConfig] = Field(
+         default=None,
+-        description="""Generation settings of the model that the coding agent calls. Only `thinking_config.thinking_level` is supported. If the config sets other fields, the evaluation run is not created, and the error lists those fields. For a model that does not accept a thinking level, set an empty config.""",
++        description="""Generation settings of the model that the coding agent calls. Only `thinking_config.thinking_level` is supported. If the config sets other fields, the evaluation run is not created, and the error lists those fields. If the model accepts thinking levels, set one of them. For a model that does not accept a thinking level, set an empty config. If the level is not valid for the model, the evaluation run is not created, and the error lists the levels that the model accepts. If this field is not set, `create_evaluation_run` sends an empty config.""",
+     )
+ 
+ 
+@@ -2767,10 +2767,10 @@ class HarborCodingAgentDict(TypedDict, total=False):
+     """The coding agent to run, for example "antigravity-cli"."""
+ 
+     agent_model: Optional[str]
+-    """The model that the coding agent calls. Format: `projects/{project}/locations/{location}/publishers/{publisher}/models/{model}`. The publisher is `google` or `anthropic`. To use a Claude model, enable it in Model Garden for the project of the evaluation run. If the model is not supported, the evaluation run is not created, and the error lists the supported models."""
++    """The model that the coding agent calls. Format: `projects/{project}/locations/{location}/publishers/{publisher}/models/{model}`. `create_evaluation_run` also accepts a shorter name: `publishers/{publisher}/models/{model}`, `{publisher}/{model}`, or a model ID that starts with `gemini-` or `claude-`, for example `gemini-3.8-flash`. It adds the project of the client and the `global` location. The publisher is `google` or `anthropic`. To use a Claude model, enable it in Model Garden for the project of the evaluation run. If the model is not supported, the evaluation run is not created, and the error lists the supported models."""
+ 
+     agent_model_config: Optional[genai_types.GenerationConfig]
+-    """Generation settings of the model that the coding agent calls. Only `thinking_config.thinking_level` is supported. If the config sets other fields, the evaluation run is not created, and the error lists those fields. For a model that does not accept a thinking level, set an empty config."""
++    """Generation settings of the model that the coding agent calls. Only `thinking_config.thinking_level` is supported. If the config sets other fields, the evaluation run is not created, and the error lists those fields. If the model accepts thinking levels, set one of them. For a model that does not accept a thinking level, set an empty config. If the level is not valid for the model, the evaluation run is not created, and the error lists the levels that the model accepts. If this field is not set, `create_evaluation_run` sends an empty config."""
+ 
+ 
+ HarborCodingAgentOrDict = Union[HarborCodingAgent, HarborCodingAgentDict]
+@@ -2839,7 +2839,7 @@ class HarborRunConfig(_common.BaseModel):
+     )
+     harbor_output_config: Optional[genai_types.OutputConfig] = Field(
+         default=None,
+-        description="""The Cloud Storage folder that the Harbor run writes its results to: the agent trajectories in ATIF format, the rewards, the verifier output, and the run state. Required.""",
++        description="""The Cloud Storage folder that the Harbor run writes its results to: the agent trajectories in ATIF format, the rewards, the verifier output, and the run state. Required. If it is not set, `create_evaluation_run` uses its `dest` argument.""",
+     )
+ 
+ 
+@@ -2853,7 +2853,7 @@ class HarborRunConfigDict(TypedDict, total=False):
+     """Settings of the VM that runs the Harbor tasks."""
+ 
+     harbor_output_config: Optional[genai_types.OutputConfig]
+-    """The Cloud Storage folder that the Harbor run writes its results to: the agent trajectories in ATIF format, the rewards, the verifier output, and the run state. Required."""
++    """The Cloud Storage folder that the Harbor run writes its results to: the agent trajectories in ATIF format, the rewards, the verifier output, and the run state. Required. If it is not set, `create_evaluation_run` uses its `dest` argument."""
+ 
+ 
+ HarborRunConfigOrDict = Union[HarborRunConfig, HarborRunConfigDict]
+@@ -2882,7 +2882,7 @@ class EvaluationRunInferenceConfig(_common.BaseModel):
+     )
+     harbor_run_config: Optional[HarborRunConfig] = Field(
+         default=None,
+-        description="""Config to run an agent on the Harbor tasks of the evaluation set. If set, the evaluation run must set `service_account`, and this config must set `harbor_output_config`.""",
++        description="""Config to run an agent on the Harbor tasks of the evaluation set. If set, the evaluation run must set `service_account`, and this config must set `harbor_output_config`. If `harbor_output_config` is not set, `create_evaluation_run` uses its `dest` argument.""",
+     )
+ 
+ 
+@@ -2905,7 +2905,7 @@ class EvaluationRunInferenceConfigDict(TypedDict, total=False):
+     """A map of agent IDs to their respective agent config."""
+ 
+     harbor_run_config: Optional[HarborRunConfigDict]
+-    """Config to run an agent on the Harbor tasks of the evaluation set. If set, the evaluation run must set `service_account`, and this config must set `harbor_output_config`."""
++    """Config to run an agent on the Harbor tasks of the evaluation set. If set, the evaluation run must set `service_account`, and this config must set `harbor_output_config`. If `harbor_output_config` is not set, `create_evaluation_run` uses its `dest` argument."""
+ 
+ 
+ EvaluationRunInferenceConfigOrDict = Union[
+@@ -3058,6 +3058,12 @@ class _CreateEvaluationRunParameters(_common.BaseModel):
+         description="""Customer-managed encryption key spec for this EvaluationRun.
+       If set, this EvaluationRun will be secured by this key.""",
+     )
++    service_account: Optional[str] = Field(
++        default=None,
++        description="""The service account that the evaluation run uses to access Google
++      Cloud resources. Required if an inference config sets
++      `harbor_run_config`.""",
++    )
+     config: Optional[CreateEvaluationRunConfig] = Field(
+         default=None, description=""""""
+     )
+@@ -3096,6 +3102,11 @@ class _CreateEvaluationRunParametersDict(TypedDict, total=False):
+     """Customer-managed encryption key spec for this EvaluationRun.
+       If set, this EvaluationRun will be secured by this key."""
+ 
++    service_account: Optional[str]
++    """The service account that the evaluation run uses to access Google
++      Cloud resources. Required if an inference config sets
++      `harbor_run_config`."""
++
+     config: Optional[CreateEvaluationRunConfigDict]
+     """"""
+ 
+diff --git a/tests/unit/agentplatform/genai/replays/test_create_evaluation_run.py b/tests/unit/agentplatform/genai/replays/test_create_evaluation_run.py
+index d1e2f60e6..f3e8e0e63 100644
+--- a/tests/unit/agentplatform/genai/replays/test_create_evaluation_run.py
++++ b/tests/unit/agentplatform/genai/replays/test_create_evaluation_run.py
+@@ -110,6 +110,22 @@ MODEL_NAME = "projects/977012026409/locations/us-central1/publishers/google/mode
+ EVAL_SET_NAME = (
+     "projects/977012026409/locations/us-central1/evaluationSets/1936778737211146240"
+ )
++# The Harbor test is recorded against autopush, which serves Harbor runs.
++_AUTOPUSH_BASE_URL = "https://us-central1-autopush-aiplatform.sandbox.googleapis.com/"
++_HARBOR_EVAL_SET_NAME = (
++    "projects/977012026409/locations/us-central1/evaluationSets/5860410170185613312"
++)
++_HARBOR_DEST = "gs://agent-eval-fishfood/sdk-replay/create-eval-run-harbor"
++# The service creates a Harbor run only if the caller can act as this service
++# account, so the test needs a real one.
++_HARBOR_SERVICE_ACCOUNT = "977012026409-compute@developer.gserviceaccount.com"
++_HARBOR_NETWORK_SPEC = types.NetworkSpec(
++    network="projects/model-evaluation-dev/global/networks/harbor-e2e-network",
++    subnetwork=(
++        "projects/model-evaluation-dev/regions/us-central1/subnetworks/"
++        "harbor-e2e-us-central1"
++    ),
++)
+ 
+ 
+ def test_create_eval_run_data_source_evaluation_set(client):
+@@ -865,6 +881,61 @@ def test_create_eval_run_with_red_teaming_config(client):
+     assert evaluation_run.error is None
+ 
+ 
++def test_create_eval_run_with_harbor_run_config(client):
++    """Tests create_evaluation_run() with a Harbor coding agent and no metrics."""
++    client._api_client._http_options.api_version = "v1beta1"
++    client._api_client._http_options.base_url = _AUTOPUSH_BASE_URL
++
++    evaluation_run = client.evals.create_evaluation_run(
++        display_name="test_harbor_run_config",
++        dataset=types.EvaluationRunDataSource(evaluation_set=_HARBOR_EVAL_SET_NAME),
++        dest=_HARBOR_DEST,
++        inference_configs={
++            "antigravity-cli": types.EvaluationRunInferenceConfig(
++                harbor_run_config=types.HarborRunConfig(
++                    coding_agent=types.HarborCodingAgent(
++                        agent="antigravity-cli",
++                        agent_model="gemini-3.8-flash",
++                        agent_model_config=genai_types.GenerationConfig(
++                            thinking_config=genai_types.ThinkingConfig(
++                                thinking_level=genai_types.ThinkingLevel.HIGH
++                            )
++                        ),
++                    ),
++                    batch_job_config=types.HarborBatchJobConfig(
++                        network_spec=_HARBOR_NETWORK_SPEC
++                    ),
++                )
++            )
++        },
++        service_account=_HARBOR_SERVICE_ACCOUNT,
++    )
++
++    assert isinstance(evaluation_run, types.EvaluationRun)
++    assert evaluation_run.display_name == "test_harbor_run_config"
++    assert evaluation_run.service_account == _HARBOR_SERVICE_ACCOUNT
++    assert not evaluation_run.evaluation_config.metrics
++    inference_config = evaluation_run.inference_configs["antigravity-cli"]
++    coding_agent = inference_config.harbor_run_config.coding_agent
++    assert coding_agent.agent_model.endswith(
++        "/locations/global/publishers/google/models/gemini-3.8-flash"
++    )
++    assert (
++        coding_agent.agent_model_config.thinking_config.thinking_level
++        == genai_types.ThinkingLevel.HIGH
++    )
++    assert (
++        inference_config.harbor_run_config.batch_job_config.network_spec
++        == _HARBOR_NETWORK_SPEC
++    )
++    assert inference_config.harbor_run_config.harbor_output_config == (
++        genai_types.OutputConfig(
++            gcs_destination=genai_types.GcsDestination(output_uri_prefix=_HARBOR_DEST)
++        )
++    )
++    assert evaluation_run.error is None
++
++
+ pytest_plugins = ("pytest_asyncio",)
+ 
+ 
+diff --git a/tests/unit/agentplatform/genai/test_evals.py b/tests/unit/agentplatform/genai/test_evals.py
+index f9fe68a65..0a836b7d5 100644
+--- a/tests/unit/agentplatform/genai/test_evals.py
++++ b/tests/unit/agentplatform/genai/test_evals.py
+@@ -24,6 +24,7 @@ import re
+ import statistics
+ import sys
+ import tempfile
++from typing import Any
+ from unittest import mock
+ 
+ from google.api_core import exceptions as api_exceptions
+@@ -83,6 +84,11 @@ _HARBOR_AGENT_MODEL = (
+ )
+ _HARBOR_NETWORK = "projects/my-project/global/networks/my-network"
+ _HARBOR_SUBNETWORK = "projects/my-project/regions/us-central1/subnetworks/my-subnetwork"
++_HARBOR_EVALUATION_SET = "projects/123/locations/us-central1/evaluationSets/789"
++_HARBOR_EXPERIMENT = "projects/123/locations/us-central1/evaluationExperiments/e1"
++_HARBOR_RUN_RESPONSE_BODY = json.dumps(
++    {"name": "projects/123/locations/us-central1/evaluationRuns/456"}
++)
+ 
+ 
+ _evals_common = _genai.evals._evals_common
+@@ -96,6 +102,26 @@ def _http_responses(*bodies: dict[str, object]) -> list[mock.MagicMock]:
+     return [mock.MagicMock(body=json.dumps(body)) for body in bodies]
+ 
+ 
++def _harbor_inference_config(
++    agent_model: str = _HARBOR_AGENT_MODEL,
++) -> agentplatform_genai_types.EvaluationRunInferenceConfig:
++    """Returns a Harbor inference config that sets only the agent and model."""
++    return agentplatform_genai_types.EvaluationRunInferenceConfig(
++        harbor_run_config=agentplatform_genai_types.HarborRunConfig(
++            coding_agent=agentplatform_genai_types.HarborCodingAgent(
++                agent="antigravity-cli", agent_model=agent_model
++            )
++        )
++    )
++
++
++def _coding_agent(request_body: dict[str, Any]) -> dict[str, Any]:
++    """Returns the coding agent of the "coding-agent" candidate in a request."""
++    return request_body["inferenceConfigs"]["coding-agent"]["harborRunConfig"][
++        "coding_agent"
++    ]
++
++
+ class TestDropEmptyColumns:
+     """Unit tests for the _drop_empty_columns function."""
+ 
+@@ -15338,3 +15364,265 @@ class TestGetEvaluationRun:
+                 )
+             )
+         }
++
++
++class TestCreateEvaluationRunHarbor:
++
++    def setup_method(self, method):
++        self.mock_api_client = mock.MagicMock()
++        self.mock_api_client.vertexai = True
++        self.mock_api_client.project = "my-project"
++        self.mock_api_client.request.return_value = mock.MagicMock(
++            body=_HARBOR_RUN_RESPONSE_BODY
++        )
++        self.evals_module = evals.Evals(api_client_=self.mock_api_client)
++
++    def _create_run(self, inference_configs, *, dest="gs://bucket/output", **kwargs):
++        """Creates an evaluation run and returns the request body."""
++        self.evals_module.create_evaluation_run(
++            dataset=agentplatform_genai_types.EvaluationRunDataSource(
++                evaluation_set=_HARBOR_EVALUATION_SET
++            ),
++            dest=dest,
++            inference_configs=inference_configs,
++            evaluation_experiment=_HARBOR_EXPERIMENT,
++            **kwargs,
++        )
++        return self.mock_api_client.request.call_args[0][2]
++
++    def test_create_evaluation_run_sends_harbor_config_and_service_account(self):
++        request_body = self._create_run(
++            {
++                "coding-agent": agentplatform_genai_types.EvaluationRunInferenceConfig(
++                    harbor_run_config=agentplatform_genai_types.HarborRunConfig(
++                        coding_agent=agentplatform_genai_types.HarborCodingAgent(
++                            agent="antigravity-cli",
++                            agent_model=_HARBOR_AGENT_MODEL,
++                            agent_model_config=genai_types.GenerationConfig(
++                                thinking_config=genai_types.ThinkingConfig(
++                                    thinking_level=genai_types.ThinkingLevel.HIGH
++                                )
++                            ),
++                        ),
++                        batch_job_config=agentplatform_genai_types.HarborBatchJobConfig(
++                            network_spec=agentplatform_genai_types.NetworkSpec(
++                                network=_HARBOR_NETWORK, subnetwork=_HARBOR_SUBNETWORK
++                            )
++                        ),
++                        harbor_output_config=genai_types.OutputConfig(
++                            gcs_destination=genai_types.GcsDestination(
++                                output_uri_prefix="gs://bucket/harbor-output"
++                            )
++                        ),
++                    ),
++                )
++            },
++            service_account=_HARBOR_SERVICE_ACCOUNT,
++        )
++
++        assert request_body["serviceAccount"] == _HARBOR_SERVICE_ACCOUNT
++        assert request_body["inferenceConfigs"] == {
++            "coding-agent": {
++                "harborRunConfig": {
++                    "coding_agent": {
++                        "agent": "antigravity-cli",
++                        "agent_model": _HARBOR_AGENT_MODEL,
++                        "agent_model_config": {
++                            "thinking_config": {"thinking_level": "HIGH"}
++                        },
++                    },
++                    "batch_job_config": {
++                        "network_spec": {
++                            "network": _HARBOR_NETWORK,
++                            "subnetwork": _HARBOR_SUBNETWORK,
++                        }
++                    },
++                    "harbor_output_config": {
++                        "gcs_destination": {
++                            "output_uri_prefix": "gs://bucket/harbor-output"
++                        }
++                    },
++                }
++            }
++        }
++
++    def test_create_evaluation_run_accepts_harbor_config_as_dict(self):
++        request_body = self._create_run(
++            {
++                "coding-agent": {
++                    "harbor_run_config": {
++                        "coding_agent": {
++                            "agent": "antigravity-cli",
++                            "agent_model": "gemini-model",
++                            "agent_model_config": {
++                                "thinking_config": {"thinking_level": "HIGH"}
++                            },
++                        }
++                    }
++                }
++            }
++        )
++
++        assert request_body["inferenceConfigs"] == {
++            "coding-agent": {
++                "harborRunConfig": {
++                    "coding_agent": {
++                        "agent": "antigravity-cli",
++                        "agent_model": _HARBOR_AGENT_MODEL,
++                        "agent_model_config": {
++                            "thinking_config": {"thinking_level": "HIGH"}
++                        },
++                    },
++                    "harbor_output_config": {
++                        "gcs_destination": {"output_uri_prefix": "gs://bucket/output"}
++                    },
++                }
++            }
++        }
++
++    @pytest.mark.parametrize(
++        ("agent_model", "expected_agent_model"),
++        [
++            (
++                "gemini-model",
++                "projects/my-project/locations/global/publishers/google/models/gemini-model",
++            ),
++            (
++                "claude-model",
++                "projects/my-project/locations/global/publishers/anthropic/models/claude-model",
++            ),
++            (
++                "google/gemini-model",
++                "projects/my-project/locations/global/publishers/google/models/gemini-model",
++            ),
++            (
++                "anthropic/claude-model",
++                "projects/my-project/locations/global/publishers/anthropic/models/claude-model",
++            ),
++            (
++                "publishers/google/models/gemini-model",
++                "projects/my-project/locations/global/publishers/google/models/gemini-model",
++            ),
++        ],
++    )
++    def test_create_evaluation_run_expands_short_agent_model(
++        self, agent_model, expected_agent_model
++    ):
++        request_body = self._create_run(
++            {"coding-agent": _harbor_inference_config(agent_model=agent_model)}
++        )
++
++        assert _coding_agent(request_body)["agent_model"] == expected_agent_model
++
++    @pytest.mark.parametrize(
++        "agent_model",
++        [
++            "projects/other-project/locations/us/publishers/anthropic/models/claude-model",
++            "other-model",
++            "models/gemini-model",
++        ],
++    )
++    def test_create_evaluation_run_keeps_full_or_unknown_agent_model(self, agent_model):
++        request_body = self._create_run(
++            {"coding-agent": _harbor_inference_config(agent_model=agent_model)}
++        )
++
++        assert _coding_agent(request_body)["agent_model"] == agent_model
++
++    def test_create_evaluation_run_short_agent_model_without_project_raises(self):
++        self.mock_api_client.project = None
++
++        with pytest.raises(ValueError, match="the client has no project"):
++            self._create_run(
++                {"coding-agent": _harbor_inference_config(agent_model="gemini-model")}
++            )
++
++    def test_create_evaluation_run_sends_empty_agent_model_config_if_not_set(self):
++        request_body = self._create_run({"coding-agent": _harbor_inference_config()})
++
++        assert _coding_agent(request_body)["agent_model_config"] == {}
++
++    def test_create_evaluation_run_uses_dest_for_harbor_output_if_not_set(self):
++        request_body = self._create_run(
++            {"coding-agent": _harbor_inference_config()}, dest="gs://bucket/output"
++        )
++
++        assert request_body["inferenceConfigs"]["coding-agent"] == {
++            "harborRunConfig": {
++                "coding_agent": {
++                    "agent": "antigravity-cli",
++                    "agent_model": _HARBOR_AGENT_MODEL,
++                    "agent_model_config": {},
++                },
++                "harbor_output_config": {
++                    "gcs_destination": {"output_uri_prefix": "gs://bucket/output"}
++                },
++            }
++        }
++
++    def test_create_evaluation_run_reused_inference_configs_use_new_dest(self):
++        inference_configs = {"coding-agent": _harbor_inference_config()}
++        self._create_run(inference_configs, dest="gs://bucket/first")
++
++        request_body = self._create_run(inference_configs, dest="gs://bucket/second")
++
++        assert request_body["inferenceConfigs"]["coding-agent"]["harborRunConfig"][
++            "harbor_output_config"
++        ] == {"gcs_destination": {"output_uri_prefix": "gs://bucket/second"}}
++
++    def test_create_evaluation_run_harbor_does_not_fetch_evaluation_set(self):
++        self._create_run({"coding-agent": _harbor_inference_config()})
++
++        assert [
++            call_args[0][:2]
++            for call_args in self.mock_api_client.request.call_args_list
++        ] == [("post", "evaluationRuns")]
++
++    def test_create_evaluation_run_without_metrics_sends_no_metrics(self):
++        request_body = self._create_run({"coding-agent": _harbor_inference_config()})
++
++        assert not request_body["evaluationConfig"].get("metrics")
++
++
++class TestAsyncCreateEvaluationRunHarbor:
++
++    def setup_method(self, method):
++        self.mock_api_client = mock.MagicMock()
++        self.mock_api_client.vertexai = True
++        self.mock_api_client.project = "my-project"
++        self.mock_api_client.async_request = mock.AsyncMock(
++            return_value=mock.MagicMock(body=_HARBOR_RUN_RESPONSE_BODY)
++        )
++
++    @pytest.mark.asyncio
++    async def test_async_create_evaluation_run_sends_resolved_harbor_config(self):
++        async_evals_module = evals.AsyncEvals(api_client_=self.mock_api_client)
++
++        await async_evals_module.create_evaluation_run(
++            dataset=agentplatform_genai_types.EvaluationRunDataSource(
++                evaluation_set=_HARBOR_EVALUATION_SET
++            ),
++            dest="gs://bucket/output",
++            inference_configs={
++                "coding-agent": _harbor_inference_config(agent_model="gemini-model")
++            },
++            service_account=_HARBOR_SERVICE_ACCOUNT,
++            evaluation_experiment=_HARBOR_EXPERIMENT,
++        )
++
++        request_body = self.mock_api_client.async_request.call_args[0][2]
++        assert request_body["serviceAccount"] == _HARBOR_SERVICE_ACCOUNT
++        assert request_body["inferenceConfigs"] == {
++            "coding-agent": {
++                "harborRunConfig": {
++                    "coding_agent": {
++                        "agent": "antigravity-cli",
++                        "agent_model": _HARBOR_AGENT_MODEL,
++                        "agent_model_config": {},
++                    },
++                    "harbor_output_config": {
++                        "gcs_destination": {"output_uri_prefix": "gs://bucket/output"}
++                    },
++                }
++            }
++        }

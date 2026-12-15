@@ -1,0 +1,562 @@
+commit 5f33314b8afacd02b390ad9c1bbf9fbd10101a94
+Subject: feat: GenAI Client(evals) - Add get_import_evaluation_set_operation to poll an evaluation set import
+
+PiperOrigin-RevId: 1030159123
+
+
+diff --git a/agentplatform/_genai/evals.py b/agentplatform/_genai/evals.py
+index 1684a3449..dfcf92375 100644
+--- a/agentplatform/_genai/evals.py
++++ b/agentplatform/_genai/evals.py
+@@ -901,6 +901,19 @@ def _GetEvaluationSetParameters_to_vertex(
+     return to_object
+ 
+ 
++def _GetImportEvaluationSetOperationParameters_to_vertex(
++    from_object: Union[dict[str, Any], object],
++    parent_object: Optional[dict[str, Any]] = None,
++) -> dict[str, Any]:
++    to_object: dict[str, Any] = {}
++    if getv(from_object, ["operation_name"]) is not None:
++        setv(
++            to_object, ["_url", "operationName"], getv(from_object, ["operation_name"])
++        )
++
++    return to_object
++
++
+ def _ImportEvaluationSetParameters_to_vertex(
+     from_object: Union[dict[str, Any], object],
+     parent_object: Optional[dict[str, Any]] = None,
+@@ -2747,6 +2760,80 @@ class Evals(_api_module.BaseModule):
+         self._api_client._verify_response(return_value)
+         return return_value
+ 
++    def get_import_evaluation_set_operation(
++        self,
++        *,
++        operation_name: str,
++        config: Optional[types.GetImportEvaluationSetOperationConfigOrDict] = None,
++    ) -> types.ImportEvaluationSetOperation:
++        """
++        Gets the status of an import_evaluation_set operation.
++        """
++
++        parameter_model = types._GetImportEvaluationSetOperationParameters(
++            operation_name=operation_name,
++            config=config,
++        )
++
++        request_url_dict: Optional[dict[str, str]]
++        if not self._api_client.vertexai:
++            raise ValueError(
++                "This method is only supported in Gemini Enterprise Agent Platform mode, not in Gemini Developer API mode."
++            )
++        else:
++            request_dict = _GetImportEvaluationSetOperationParameters_to_vertex(
++                parameter_model
++            )
++            request_url_dict = request_dict.get("_url")
++            if request_url_dict:
++                path = "{operationName}".format_map(request_url_dict)
++            else:
++                path = "{operationName}"
++
++        query_params = request_dict.get("_query")
++        if query_params:
++            path = f"{path}?{urlencode(query_params)}"
++        # TODO: remove the hack that pops config.
++        request_dict.pop("config", None)
++
++        http_options: Optional[types.HttpOptions] = None
++        if (
++            parameter_model.config is not None
++            and parameter_model.config.http_options is not None
++        ):
++            http_options = parameter_model.config.http_options
++
++        request_dict = _common.convert_to_dict(request_dict)
++        request_dict = _common.encode_unserializable_types(request_dict)
++
++        response = self._api_client.request("get", path, request_dict, http_options)
++
++        response_dict = {} if not response.body else json.loads(response.body)
++
++        return_value = types.ImportEvaluationSetOperation._from_response(
++            response=response_dict,
++            kwargs=(
++                {
++                    "config": {
++                        "response_schema": getattr(
++                            parameter_model.config, "response_schema", None
++                        ),
++                        "response_json_schema": getattr(
++                            parameter_model.config, "response_json_schema", None
++                        ),
++                        "include_all_fields": getattr(
++                            parameter_model.config, "include_all_fields", None
++                        ),
++                    }
++                }
++                if getattr(parameter_model, "config", None)
++                else {}
++            ),
++        )
++
++        self._api_client._verify_response(return_value)
++        return return_value
++
+     def list_evaluation_experiments(
+         self, *, config: Optional[types.ListEvaluationExperimentsConfigOrDict] = None
+     ) -> types.ListEvaluationExperimentsResponse:
+@@ -5827,6 +5914,82 @@ class AsyncEvals(_api_module.BaseModule):
+         self._api_client._verify_response(return_value)
+         return return_value
+ 
++    async def get_import_evaluation_set_operation(
++        self,
++        *,
++        operation_name: str,
++        config: Optional[types.GetImportEvaluationSetOperationConfigOrDict] = None,
++    ) -> types.ImportEvaluationSetOperation:
++        """
++        Gets the status of an import_evaluation_set operation.
++        """
++
++        parameter_model = types._GetImportEvaluationSetOperationParameters(
++            operation_name=operation_name,
++            config=config,
++        )
++
++        request_url_dict: Optional[dict[str, str]]
++        if not self._api_client.vertexai:
++            raise ValueError(
++                "This method is only supported in Gemini Enterprise Agent Platform mode, not in Gemini Developer API mode."
++            )
++        else:
++            request_dict = _GetImportEvaluationSetOperationParameters_to_vertex(
++                parameter_model
++            )
++            request_url_dict = request_dict.get("_url")
++            if request_url_dict:
++                path = "{operationName}".format_map(request_url_dict)
++            else:
++                path = "{operationName}"
++
++        query_params = request_dict.get("_query")
++        if query_params:
++            path = f"{path}?{urlencode(query_params)}"
++        # TODO: remove the hack that pops config.
++        request_dict.pop("config", None)
++
++        http_options: Optional[types.HttpOptions] = None
++        if (
++            parameter_model.config is not None
++            and parameter_model.config.http_options is not None
++        ):
++            http_options = parameter_model.config.http_options
++
++        request_dict = _common.convert_to_dict(request_dict)
++        request_dict = _common.encode_unserializable_types(request_dict)
++
++        response = await self._api_client.async_request(
++            "get", path, request_dict, http_options
++        )
++
++        response_dict = {} if not response.body else json.loads(response.body)
++
++        return_value = types.ImportEvaluationSetOperation._from_response(
++            response=response_dict,
++            kwargs=(
++                {
++                    "config": {
++                        "response_schema": getattr(
++                            parameter_model.config, "response_schema", None
++                        ),
++                        "response_json_schema": getattr(
++                            parameter_model.config, "response_json_schema", None
++                        ),
++                        "include_all_fields": getattr(
++                            parameter_model.config, "include_all_fields", None
++                        ),
++                    }
++                }
++                if getattr(parameter_model, "config", None)
++                else {}
++            ),
++        )
++
++        self._api_client._verify_response(return_value)
++        return return_value
++
+     async def list_evaluation_experiments(
+         self, *, config: Optional[types.ListEvaluationExperimentsConfigOrDict] = None
+     ) -> types.ListEvaluationExperimentsResponse:
+diff --git a/agentplatform/_genai/types/__init__.py b/agentplatform/_genai/types/__init__.py
+index 77352aa14..12479cc10 100644
+--- a/agentplatform/_genai/types/__init__.py
++++ b/agentplatform/_genai/types/__init__.py
+@@ -101,6 +101,7 @@ from .common import _GetExampleStoreOperationParameters
+ from .common import _GetExampleStoreParameters
+ from .common import _GetExportPublisherModelOperationParameters
+ from .common import _GetGenerateMemoriesOperationParameters
++from .common import _GetImportEvaluationSetOperationParameters
+ from .common import _GetImportFilesOperationParameters
+ from .common import _GetMemoryBankOperationParameters
+ from .common import _GetMemoryBankRequestParameters
+@@ -938,6 +939,9 @@ from .common import GetExampleStoreOperationConfigOrDict
+ from .common import GetExportPublisherModelOperationConfig
+ from .common import GetExportPublisherModelOperationConfigDict
+ from .common import GetExportPublisherModelOperationConfigOrDict
++from .common import GetImportEvaluationSetOperationConfig
++from .common import GetImportEvaluationSetOperationConfigDict
++from .common import GetImportEvaluationSetOperationConfigOrDict
+ from .common import GetImportFilesOperationConfig
+ from .common import GetImportFilesOperationConfigDict
+ from .common import GetImportFilesOperationConfigOrDict
+@@ -1043,6 +1047,9 @@ from .common import ImportEvaluationSetConfigOrDict
+ from .common import ImportEvaluationSetOperation
+ from .common import ImportEvaluationSetOperationDict
+ from .common import ImportEvaluationSetOperationOrDict
++from .common import ImportEvaluationSetResponse
++from .common import ImportEvaluationSetResponseDict
++from .common import ImportEvaluationSetResponseOrDict
+ from .common import ImportMode
+ from .common import ImportRagFilesConfig
+ from .common import ImportRagFilesConfigDict
+@@ -2820,9 +2827,15 @@ __all__ = [
+     "ImportEvaluationSetConfig",
+     "ImportEvaluationSetConfigDict",
+     "ImportEvaluationSetConfigOrDict",
++    "ImportEvaluationSetResponse",
++    "ImportEvaluationSetResponseDict",
++    "ImportEvaluationSetResponseOrDict",
+     "ImportEvaluationSetOperation",
+     "ImportEvaluationSetOperationDict",
+     "ImportEvaluationSetOperationOrDict",
++    "GetImportEvaluationSetOperationConfig",
++    "GetImportEvaluationSetOperationConfigDict",
++    "GetImportEvaluationSetOperationConfigOrDict",
+     "ListEvaluationExperimentsConfig",
+     "ListEvaluationExperimentsConfigDict",
+     "ListEvaluationExperimentsConfigOrDict",
+@@ -4623,6 +4636,7 @@ __all__ = [
+     "_GetEvaluationSetParameters",
+     "_GetEvaluationItemParameters",
+     "_ImportEvaluationSetParameters",
++    "_GetImportEvaluationSetOperationParameters",
+     "_ListEvaluationExperimentsParameters",
+     "_ListEvaluationMetricsParameters",
+     "_ListEvaluationSetsParameters",
+diff --git a/agentplatform/_genai/types/common.py b/agentplatform/_genai/types/common.py
+index d8f0d8133..b4b358388 100644
+--- a/agentplatform/_genai/types/common.py
++++ b/agentplatform/_genai/types/common.py
+@@ -6491,6 +6491,26 @@ _ImportEvaluationSetParametersOrDict = Union[
+ ]
+ 
+ 
++class ImportEvaluationSetResponse(_common.BaseModel):
++    """Response of an evaluation set import."""
++
++    evaluation_set: Optional[str] = Field(
++        default=None, description="""The resource name of the EvaluationSet."""
++    )
++
++
++class ImportEvaluationSetResponseDict(TypedDict, total=False):
++    """Response of an evaluation set import."""
++
++    evaluation_set: Optional[str]
++    """The resource name of the EvaluationSet."""
++
++
++ImportEvaluationSetResponseOrDict = Union[
++    ImportEvaluationSetResponse, ImportEvaluationSetResponseDict
++]
++
++
+ class ImportEvaluationSetOperation(_common.BaseModel):
+     """Operation for importing an evaluation set."""
+ 
+@@ -6510,6 +6530,10 @@ class ImportEvaluationSetOperation(_common.BaseModel):
+         default=None,
+         description="""The error result of the operation in case of failure or cancellation.""",
+     )
++    response: Optional[ImportEvaluationSetResponse] = Field(
++        default=None,
++        description="""The result of the import. Set when the operation succeeds.""",
++    )
+ 
+ 
+ class ImportEvaluationSetOperationDict(TypedDict, total=False):
+@@ -6527,12 +6551,62 @@ class ImportEvaluationSetOperationDict(TypedDict, total=False):
+     error: Optional[dict[str, Any]]
+     """The error result of the operation in case of failure or cancellation."""
+ 
++    response: Optional[ImportEvaluationSetResponseDict]
++    """The result of the import. Set when the operation succeeds."""
++
+ 
+ ImportEvaluationSetOperationOrDict = Union[
+     ImportEvaluationSetOperation, ImportEvaluationSetOperationDict
+ ]
+ 
+ 
++class GetImportEvaluationSetOperationConfig(_common.BaseModel):
++    """Config for getting an evaluation set import operation."""
++
++    http_options: Optional[genai_types.HttpOptions] = Field(
++        default=None, description="""Used to override HTTP request options."""
++    )
++
++
++class GetImportEvaluationSetOperationConfigDict(TypedDict, total=False):
++    """Config for getting an evaluation set import operation."""
++
++    http_options: Optional[genai_types.HttpOptions]
++    """Used to override HTTP request options."""
++
++
++GetImportEvaluationSetOperationConfigOrDict = Union[
++    GetImportEvaluationSetOperationConfig, GetImportEvaluationSetOperationConfigDict
++]
++
++
++class _GetImportEvaluationSetOperationParameters(_common.BaseModel):
++    """Parameters for getting an evaluation set import operation."""
++
++    operation_name: Optional[str] = Field(
++        default=None, description="""The server-assigned name for the operation."""
++    )
++    config: Optional[GetImportEvaluationSetOperationConfig] = Field(
++        default=None, description="""Used to override the default configuration."""
++    )
++
++
++class _GetImportEvaluationSetOperationParametersDict(TypedDict, total=False):
++    """Parameters for getting an evaluation set import operation."""
++
++    operation_name: Optional[str]
++    """The server-assigned name for the operation."""
++
++    config: Optional[GetImportEvaluationSetOperationConfigDict]
++    """Used to override the default configuration."""
++
++
++_GetImportEvaluationSetOperationParametersOrDict = Union[
++    _GetImportEvaluationSetOperationParameters,
++    _GetImportEvaluationSetOperationParametersDict,
++]
++
++
+ class ListEvaluationExperimentsConfig(_common.BaseModel):
+     """Config for listing evaluation experiments."""
+ 
+diff --git a/tests/unit/agentplatform/genai/replays/test_get_import_evaluation_set_operation.py b/tests/unit/agentplatform/genai/replays/test_get_import_evaluation_set_operation.py
+new file mode 100644
+index 000000000..1be13ac1b
+--- /dev/null
++++ b/tests/unit/agentplatform/genai/replays/test_get_import_evaluation_set_operation.py
+@@ -0,0 +1,108 @@
++# Copyright 2026 Google LLC
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++#
++# pylint: disable=protected-access,bad-continuation,missing-function-docstring
++
++import asyncio
++import time
++
++from tests.unit.agentplatform.genai.replays import pytest_helper
++from agentplatform import types
++import pytest
++
++
++# The Harbor import is served on autopush.
++_AUTOPUSH_BASE_URL = "https://us-central1-autopush-aiplatform.sandbox.googleapis.com/"
++_HARBOR_DATASET_GCS_URI = (
++    "gs://agent-eval-fishfood/harbor-swebench-verified-mini/import/"
++    "swebench-verified-mini"
++)
++# An existing EvaluationSet of Harbor tasks from the dataset above.
++_HARBOR_EVAL_SET_NAME = (
++    "projects/977012026409/locations/us-central1/evaluationSets/62296129806532608"
++)
++_POLL_INTERVAL_SECONDS = 5
++_MAX_POLLS = 60
++
++
++def _wait_for_import(client, operation, is_replay_mode):
++    for _ in range(_MAX_POLLS):
++        if operation.done:
++            return operation
++        if not is_replay_mode:
++            time.sleep(_POLL_INTERVAL_SECONDS)
++        operation = client.evals.get_import_evaluation_set_operation(
++            operation_name=operation.name
++        )
++    raise TimeoutError(f"Import operation {operation.name} is not done.")
++
++
++async def _async_wait_for_import(client, operation, is_replay_mode):
++    for _ in range(_MAX_POLLS):
++        if operation.done:
++            return operation
++        if not is_replay_mode:
++            await asyncio.sleep(_POLL_INTERVAL_SECONDS)
++        operation = await client.aio.evals.get_import_evaluation_set_operation(
++            operation_name=operation.name
++        )
++    raise TimeoutError(f"Import operation {operation.name} is not done.")
++
++
++def test_get_import_eval_set_operation_overwrite_harbor_dataset(client, is_replay_mode):
++    """Polls an import that overwrites an EvaluationSet of Harbor tasks."""
++    client._api_client._http_options.base_url = _AUTOPUSH_BASE_URL
++
++    operation = _wait_for_import(
++        client,
++        client.evals.import_evaluation_set(
++            evaluation_set=types.EvaluationSet(name=_HARBOR_EVAL_SET_NAME),
++            harbor_dataset=types.HarborDataset(gcs_uri=_HARBOR_DATASET_GCS_URI),
++            import_mode=types.ImportMode.OVERWRITE,
++        ),
++        is_replay_mode,
++    )
++
++    assert isinstance(operation, types.ImportEvaluationSetOperation)
++    assert operation.error is None
++    assert operation.response.evaluation_set == _HARBOR_EVAL_SET_NAME
++
++
++pytest_plugins = ("pytest_asyncio",)
++
++
++@pytest.mark.asyncio
++async def test_get_import_eval_set_operation_async(client, is_replay_mode):
++    """Polls a Harbor import on the async client."""
++    client._api_client._http_options.base_url = _AUTOPUSH_BASE_URL
++
++    operation = await _async_wait_for_import(
++        client,
++        await client.aio.evals.import_evaluation_set(
++            evaluation_set=types.EvaluationSet(display_name="replay-test-harbor-set"),
++            harbor_dataset=types.HarborDataset(gcs_uri=_HARBOR_DATASET_GCS_URI),
++        ),
++        is_replay_mode,
++    )
++
++    assert isinstance(operation, types.ImportEvaluationSetOperation)
++    assert operation.error is None
++    assert "/evaluationSets/" in operation.response.evaluation_set
++
++
++pytestmark = pytest_helper.setup(
++    file=__file__,
++    globals_for_file=globals(),
++    test_method="evals.get_import_evaluation_set_operation",
++)
+diff --git a/tests/unit/agentplatform/genai/test_evals.py b/tests/unit/agentplatform/genai/test_evals.py
+index 8d753172f..6d6f1230d 100644
+--- a/tests/unit/agentplatform/genai/test_evals.py
++++ b/tests/unit/agentplatform/genai/test_evals.py
+@@ -66,6 +66,17 @@ _TEST_PROJECT = "test-project"
+ _TEST_LOCATION = "us-central1"
+ _IMPORT_OPERATION_NAME = "projects/123/locations/us-central1/operations/789"
+ _IMPORTED_EVALUATION_SET_NAME = "projects/123/locations/us-central1/evaluationSets/456"
++_DONE_IMPORT_OPERATION = {
++    "name": _IMPORT_OPERATION_NAME,
++    "done": True,
++    "response": {
++        "@type": (
++            "type.googleapis.com/google.cloud.aiplatform.v1beta1"
++            ".ImportEvaluationSetResponse"
++        ),
++        "evaluationSet": _IMPORTED_EVALUATION_SET_NAME,
++    },
++}
+ 
+ 
+ _evals_common = _genai.evals._evals_common
+@@ -14890,6 +14901,44 @@ class TestImportEvaluationSet:
+ 
+         self.mock_api_client.request.assert_not_called()
+ 
++    def test_get_import_evaluation_set_operation_gets_operation_name(self):
++        self.mock_response.body = json.dumps(_DONE_IMPORT_OPERATION)
++        evals_module = evals.Evals(api_client_=self.mock_api_client)
++
++        evals_module.get_import_evaluation_set_operation(
++            operation_name=_IMPORT_OPERATION_NAME
++        )
++
++        self.mock_api_client.request.assert_called_once()
++        call_args = self.mock_api_client.request.call_args
++        assert call_args[0][0] == "get"
++        assert call_args[0][1] == _IMPORT_OPERATION_NAME
++
++    def test_get_import_evaluation_set_operation_returns_imported_set(self):
++        self.mock_response.body = json.dumps(_DONE_IMPORT_OPERATION)
++        evals_module = evals.Evals(api_client_=self.mock_api_client)
++
++        operation = evals_module.get_import_evaluation_set_operation(
++            operation_name=_IMPORT_OPERATION_NAME
++        )
++
++        assert isinstance(
++            operation, agentplatform_genai_types.ImportEvaluationSetOperation
++        )
++        assert operation.done
++        assert operation.response.evaluation_set == _IMPORTED_EVALUATION_SET_NAME
++
++    def test_get_import_evaluation_set_operation_returns_running_operation(self):
++        self.mock_response.body = json.dumps({"name": _IMPORT_OPERATION_NAME})
++        evals_module = evals.Evals(api_client_=self.mock_api_client)
++
++        operation = evals_module.get_import_evaluation_set_operation(
++            operation_name=_IMPORT_OPERATION_NAME
++        )
++
++        assert not operation.done
++        assert operation.response is None
++
+ 
+ class TestAsyncImportEvaluationSet:
+ 
+@@ -14942,6 +14991,25 @@ class TestAsyncImportEvaluationSet:
+ 
+         self.mock_api_client.async_request.assert_not_called()
+ 
++    @pytest.mark.asyncio
++    async def test_async_get_import_evaluation_set_operation_returns_imported_set(
++        self,
++    ):
++        self.mock_api_client.async_request.side_effect = _http_responses(
++            _DONE_IMPORT_OPERATION
++        )
++        async_evals_module = evals.AsyncEvals(api_client_=self.mock_api_client)
++
++        operation = await async_evals_module.get_import_evaluation_set_operation(
++            operation_name=_IMPORT_OPERATION_NAME
++        )
++
++        call_args = self.mock_api_client.async_request.call_args
++        assert call_args[0][0] == "get"
++        assert call_args[0][1] == _IMPORT_OPERATION_NAME
++        assert operation.done
++        assert operation.response.evaluation_set == _IMPORTED_EVALUATION_SET_NAME
++
+ 
+ class TestGetEvaluationSet:
+ 

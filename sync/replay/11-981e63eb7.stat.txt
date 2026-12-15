@@ -1,0 +1,13 @@
+commit 981e63eb72d81e537b04d13b69bf06f6e605d277
+Date: Fri Dec 11 22:16:37 2026 -0800
+Subject: feat: GenAI Client(evals) - Show Harbor rewards in the results of get_evaluation_run
+
+PiperOrigin-RevId: 1042737146
+
+
+ agentplatform/_genai/_evals_common.py              | 177 ++++++++-
+ agentplatform/_genai/_evals_constant.py            |  10 +
+ tests/unit/agentplatform/genai/replays/conftest.py |  10 +
+ .../genai/replays/test_get_evaluation_run.py       |  40 ++
+ tests/unit/agentplatform/genai/test_evals.py       | 426 +++++++++++++++++++++
+ 5 files changed, 656 insertions(+), 7 deletions(-)

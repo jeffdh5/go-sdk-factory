@@ -1,0 +1,19 @@
+{
+ "sha": "b552013dc",
+ "subject": "fix: GenAI Client(evals) - Add HTTP 529 to retryable status codes",
+ "bucket": "translate",
+ "reasons": [
+  "handwritten logic changes"
+ ],
+ "files": {
+  "generated": [],
+  "handwritten": [
+   "agentplatform/_genai/_evals_constant.py",
+   "agentplatform/_genai/_evals_metric_handlers.py"
+  ],
+  "types": [],
+  "tests": [
+   "tests/unit/agentplatform/genai/test_evals.py"
+  ]
+ }
+}

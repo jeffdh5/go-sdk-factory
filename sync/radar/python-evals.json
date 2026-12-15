@@ -1,0 +1,245 @@
+{
+ "repo": "/tmp/pyhist",
+ "as_of": "2026-12-14",
+ "package": [
+  "agentplatform/_genai",
+  "vertexai/_genai"
+ ],
+ "sweep_files": 20,
+ "features": {
+  "batch_evaluate": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "batch_evaluate"
+   }
+  },
+  "create_evaluation_experiment": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "create_evaluation_experiment"
+   }
+  },
+  "create_evaluation_item": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "create_evaluation_item"
+   }
+  },
+  "create_evaluation_metric": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "create_evaluation_metric"
+   }
+  },
+  "create_evaluation_run": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "create_evaluation_run"
+   }
+  },
+  "create_evaluation_set": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "create_evaluation_set"
+   }
+  },
+  "delete_evaluation_experiment": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "delete_evaluation_experiment"
+   }
+  },
+  "delete_evaluation_metric": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "delete_evaluation_metric"
+   }
+  },
+  "delete_evaluation_set": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "delete_evaluation_set"
+   }
+  },
+  "evaluate": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "evaluate"
+   }
+  },
+  "evaluate_instances": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "evaluate_instances"
+   }
+  },
+  "generate_conversation_scenarios": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "generate_conversation_scenarios"
+   }
+  },
+  "generate_loss_clusters": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "generate_loss_clusters"
+   }
+  },
+  "generate_rubrics": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "generate_rubrics"
+   }
+  },
+  "get_evaluation_experiment": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "get_evaluation_experiment"
+   }
+  },
+  "get_evaluation_item": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "get_evaluation_item"
+   }
+  },
+  "get_evaluation_metric": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "get_evaluation_metric"
+   }
+  },
+  "get_evaluation_run": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "get_evaluation_run"
+   }
+  },
+  "get_evaluation_set": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "get_evaluation_set"
+   }
+  },
+  "get_import_evaluation_set_operation": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "get_import_evaluation_set_operation"
+   }
+  },
+  "import_evaluation_set": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "import_evaluation_set"
+   }
+  },
+  "list_evaluation_experiments": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "list_evaluation_experiments"
+   }
+  },
+  "list_evaluation_metrics": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "list_evaluation_metrics"
+   }
+  },
+  "list_evaluation_sets": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "list_evaluation_sets"
+   }
+  },
+  "run_inference": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "run_inference"
+   }
+  },
+  "update_evaluation_experiment": {
+   "functions": {
+    "files": [
+     "vertexai/_genai/evals.py",
+     "agentplatform/_genai/evals.py"
+    ],
+    "name": "update_evaluation_experiment"
+   }
+  }
+ }
+}

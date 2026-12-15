@@ -1,0 +1,152 @@
+commit 0baa7b2d307a17f360f34323ed9453db7ce784fd
+Subject: fix: GenAI Client(evals) - Resolve RubricMetric.FINAL_RESPONSE_QUALITY to final_response_quality_v2 by default
+
+Unversioned `types.RubricMetric.FINAL_RESPONSE_QUALITY` now resolves via the latest predefined metric spec (`final_response_quality_v2`) instead of `final_response_quality_v1`. Pass `version=...` explicitly when pinning a specific metric spec version.
+
+PiperOrigin-RevId: 1032321768
+
+
+diff --git a/agentplatform/_genai/_evals_common.py b/agentplatform/_genai/_evals_common.py
+index c826b5930..f3f490291 100644
+--- a/agentplatform/_genai/_evals_common.py
++++ b/agentplatform/_genai/_evals_common.py
+@@ -1610,6 +1610,7 @@ _MANAGED_AGENT_SUPPORTED_METRICS = frozenset(
+     {
+         "safety_v1",
+         "final_response_quality_v1",
++        "final_response_quality_v2",
+         "multi_turn_task_success_v1",
+     }
+ )
+diff --git a/agentplatform/_genai/_evals_metric_loaders.py b/agentplatform/_genai/_evals_metric_loaders.py
+index 96b24c711..1cfc5deeb 100644
+--- a/agentplatform/_genai/_evals_metric_loaders.py
++++ b/agentplatform/_genai/_evals_metric_loaders.py
+@@ -357,7 +357,7 @@ class PrebuiltMetricLoader:
+ 
+     @property
+     def FINAL_RESPONSE_QUALITY(self) -> LazyLoadedPrebuiltMetric:
+-        return self.__getattr__("FINAL_RESPONSE_QUALITY", version="v1")
++        return self.__getattr__("FINAL_RESPONSE_QUALITY")
+ 
+     @property
+     def HALLUCINATION(self) -> LazyLoadedPrebuiltMetric:
+diff --git a/tests/unit/agentplatform/genai/replays/test_create_evaluation_run.py b/tests/unit/agentplatform/genai/replays/test_create_evaluation_run.py
+index 0717f17e0..d1e2f60e6 100644
+--- a/tests/unit/agentplatform/genai/replays/test_create_evaluation_run.py
++++ b/tests/unit/agentplatform/genai/replays/test_create_evaluation_run.py
+@@ -122,7 +122,7 @@ def test_create_eval_run_data_source_evaluation_set(client):
+         dest=GCS_DEST,
+         metrics=[
+             GENERAL_QUALITY_METRIC,
+-            types.RubricMetric.FINAL_RESPONSE_QUALITY,
++            types.RubricMetric.FINAL_RESPONSE_QUALITY(version="v1"),
+             LLM_METRIC,
+             EXACT_MATCH_COMPUTATION_BASED_METRIC,
+             BLEU_COMPUTATION_BASED_METRIC,
+diff --git a/tests/unit/agentplatform/genai/replays/test_evaluate.py b/tests/unit/agentplatform/genai/replays/test_evaluate.py
+index 66e908076..60b6e5789 100644
+--- a/tests/unit/agentplatform/genai/replays/test_evaluate.py
++++ b/tests/unit/agentplatform/genai/replays/test_evaluate.py
+@@ -561,7 +561,7 @@ def test_evaluation_single_turn_agent_data(client):
+     eval_dataset = types.EvaluationDataset(eval_cases=[eval_case])
+ 
+     metrics = [
+-        types.RubricMetric.FINAL_RESPONSE_QUALITY,
++        types.RubricMetric.FINAL_RESPONSE_QUALITY(version="v1"),
+         types.RubricMetric.TOOL_USE_QUALITY,
+         types.RubricMetric.HALLUCINATION,
+         types.RubricMetric.SAFETY,
+diff --git a/tests/unit/agentplatform/genai/test_evals.py b/tests/unit/agentplatform/genai/test_evals.py
+index f039cb098..bdf58c0d0 100644
+--- a/tests/unit/agentplatform/genai/test_evals.py
++++ b/tests/unit/agentplatform/genai/test_evals.py
+@@ -7664,7 +7664,7 @@ class TestPrebuiltMetricLoaderGroundedness:
+ 
+ 
+ class TestPrebuiltMetricLoaderVersionPinning:
+-    """Verifies explicit version pinning for all RubricMetric properties."""
++    """Verifies version pinning and default resolution for RubricMetric properties."""
+ 
+     @pytest.mark.parametrize(
+         "prop_name,expected_spec",
+@@ -7676,7 +7676,6 @@ class TestPrebuiltMetricLoaderVersionPinning:
+             ("MULTI_TURN_GENERAL_QUALITY", "multi_turn_general_quality_v1"),
+             ("MULTI_TURN_TEXT_QUALITY", "multi_turn_text_quality_v1"),
+             ("FINAL_RESPONSE_REFERENCE_FREE", "final_response_reference_free_v1"),
+-            ("FINAL_RESPONSE_QUALITY", "final_response_quality_v1"),
+             ("HALLUCINATION", "hallucination_v1"),
+             ("TOOL_USE_QUALITY", "tool_use_quality_v1"),
+             ("GECKO_TEXT2IMAGE", "gecko_text2image_v1"),
+@@ -7705,6 +7704,36 @@ class TestPrebuiltMetricLoaderVersionPinning:
+         assert lazy_metric.version == "v1"
+         assert lazy_metric._get_api_metric_spec_name() is None
+ 
++    def test_final_response_quality_defaults_to_v2(self):
++        _evals_metric_loaders.LazyLoadedPrebuiltMetric._cache.clear()
++        lazy_metric = agentplatform_genai_types.RubricMetric.FINAL_RESPONSE_QUALITY
++        assert lazy_metric.version is None
++        assert lazy_metric._get_api_metric_spec_name() == "final_response_quality_v2"
++        resolved = lazy_metric.resolve(api_client=mock.MagicMock())
++        assert isinstance(resolved, agentplatform_genai_types.Metric)
++        assert resolved.name == "final_response_quality_v2"
++
++    def test_final_response_quality_explicit_v1(self):
++        _evals_metric_loaders.LazyLoadedPrebuiltMetric._cache.clear()
++        lazy_metric = agentplatform_genai_types.RubricMetric.FINAL_RESPONSE_QUALITY(
++            version="v1"
++        )
++        assert lazy_metric.version == "v1"
++        assert lazy_metric._get_api_metric_spec_name() == "final_response_quality_v1"
++        resolved = lazy_metric.resolve(api_client=mock.MagicMock())
++        assert resolved.name == "final_response_quality_v1"
++
++    def test_final_response_quality_cache_isolation(self):
++        _evals_metric_loaders.LazyLoadedPrebuiltMetric._cache.clear()
++        api_client = mock.MagicMock()
++        rubric = agentplatform_genai_types.RubricMetric
++        v2_first = rubric.FINAL_RESPONSE_QUALITY.resolve(api_client)
++        v1_first = rubric.FINAL_RESPONSE_QUALITY(version="v1").resolve(api_client)
++        v2_second = rubric.FINAL_RESPONSE_QUALITY.resolve(api_client)
++        v1_second = rubric.FINAL_RESPONSE_QUALITY(version="v1").resolve(api_client)
++        assert v2_first.name == v2_second.name == "final_response_quality_v2"
++        assert v1_first.name == v1_second.name == "final_response_quality_v1"
++
+ 
+ class TestMergeResponseDatasets:
+     """Unit tests for the merge_response_datasets_into_canonical_format function."""
+@@ -12419,7 +12448,7 @@ class TestJudgeModelStepConfigs:
+         )
+ 
+         predefined_spec = resolved[0].metric_config.predefined_metric_spec
+-        assert predefined_spec.metric_spec_name == "final_response_quality_v1"
++        assert predefined_spec.metric_spec_name == "final_response_quality_v2"
+         assert predefined_spec.metric_spec_parameters == {"guidelines": "Be concise."}
+ 
+     @pytest.mark.parametrize(
+@@ -13814,6 +13843,25 @@ class TestValidateManagedAgentMetrics:
+             ],
+         )
+ 
++    def test_final_response_quality_v2_passes(self):
++        _evals_common._validate_managed_agent_metrics(
++            self.MANAGED_AGENT,
++            [agentplatform_genai_types.Metric(name="final_response_quality_v2")],
++        )
++
++    def test_resolved_final_response_quality_passes(self):
++        _evals_metric_loaders.LazyLoadedPrebuiltMetric._cache.clear()
++        resolved_metric = (
++            agentplatform_genai_types.RubricMetric.FINAL_RESPONSE_QUALITY.resolve(
++                api_client=mock.MagicMock()
++            )
++        )
++        assert resolved_metric.name == "final_response_quality_v2"
++        _evals_common._validate_managed_agent_metrics(
++            self.MANAGED_AGENT,
++            [resolved_metric],
++        )
++
+     def test_unsupported_metric_raises(self):
+         with pytest.raises(ValueError, match="not supported for Managed Agent"):
+             _evals_common._validate_managed_agent_metrics(

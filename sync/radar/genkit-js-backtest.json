@@ -1,0 +1,121 @@
+{
+ "repo": "/tmp/gk",
+ "as_of": "2026-11-30",
+ "package": [
+  "js/ai/src"
+ ],
+ "sweep_files": 20,
+ "usage_paths": [
+  "js/testapps",
+  "js/doc-snippets",
+  "samples"
+ ],
+ "features": {
+  "retriever": {
+   "paths": [
+    "js/ai/src/retriever.ts"
+   ],
+   "main": "export function defineRetriever",
+   "usage": "ai\\.retrieve\\(|defineRetriever|ai\\.index\\("
+  },
+  "reranker": {
+   "paths": [
+    "js/ai/src/reranker.ts"
+   ],
+   "main": "export function defineReranker",
+   "usage": "ai\\.rerank\\(|defineReranker"
+  },
+  "embedder": {
+   "paths": [
+    "js/ai/src/embedder.ts"
+   ],
+   "main": "export function defineEmbedder",
+   "usage": "ai\\.embed\\(|ai\\.embedMany\\(|defineEmbedder"
+  },
+  "evaluator": {
+   "paths": [
+    "js/ai/src/evaluator.ts"
+   ],
+   "main": "export function defineEvaluator",
+   "usage": "ai\\.evaluate\\(|defineEvaluator"
+  },
+  "model": {
+   "paths": [
+    "js/ai/src/model.ts"
+   ],
+   "main": "export function defineModel",
+   "usage": "defineModel\\("
+  },
+  "tool": {
+   "paths": [
+    "js/ai/src/tool.ts"
+   ],
+   "main": "export function defineTool",
+   "usage": "defineTool\\("
+  },
+  "prompt": {
+   "paths": [
+    "js/ai/src/prompt.ts"
+   ],
+   "main": "export function definePrompt",
+   "usage": "definePrompt\\(|ai\\.prompt\\("
+  },
+  "resource": {
+   "paths": [
+    "js/ai/src/resource.ts"
+   ],
+   "main": "export function defineResource",
+   "usage": "defineResource\\("
+  },
+  "session": {
+   "paths": [
+    "js/ai/src/session.ts"
+   ],
+   "main": "export class Session",
+   "usage": "createSession\\(|loadSession\\(|\\.chat\\("
+  },
+  "agent": {
+   "paths": [
+    "js/ai/src/agent.ts"
+   ],
+   "main": "export function defineAgent",
+   "usage": "defineAgent\\("
+  },
+  "document": {
+   "paths": [
+    "js/ai/src/document.ts"
+   ],
+   "main": "export class Document",
+   "usage": "Document\\.from"
+  },
+  "message": {
+   "paths": [
+    "js/ai/src/message.ts"
+   ],
+   "main": "export class Message",
+   "usage": "new Message\\("
+  },
+  "extract": {
+   "paths": [
+    "js/ai/src/extract.ts"
+   ],
+   "main": "export function extractJson",
+   "usage": "extractJson\\("
+  },
+  "operation": {
+   "paths": [
+    "js/ai/src/operation.ts"
+   ],
+   "main": "export",
+   "usage": "checkOperation\\(|ai\\.generateOperation\\("
+  },
+  "generate": {
+   "paths": [
+    "js/ai/src/generate.ts",
+    "js/ai/src/generate"
+   ],
+   "main": "export async function generate\\b",
+   "usage": "ai\\.generate\\("
+  }
+ }
+}

@@ -1,0 +1,15 @@
+commit 0baa7b2d307a17f360f34323ed9453db7ce784fd
+Date: Sun Nov 29 19:40:47 2026 -0800
+Subject: fix: GenAI Client(evals) - Resolve RubricMetric.FINAL_RESPONSE_QUALITY to final_response_quality_v2 by default
+
+Unversioned `types.RubricMetric.FINAL_RESPONSE_QUALITY` now resolves via the latest predefined metric spec (`final_response_quality_v2`) instead of `final_response_quality_v1`. Pass `version=...` explicitly when pinning a specific metric spec version.
+
+PiperOrigin-RevId: 1032321768
+
+
+ agentplatform/_genai/_evals_common.py              |  1 +
+ agentplatform/_genai/_evals_metric_loaders.py      |  2 +-
+ .../genai/replays/test_create_evaluation_run.py    |  2 +-
+ .../agentplatform/genai/replays/test_evaluate.py   |  2 +-
+ tests/unit/agentplatform/genai/test_evals.py       | 54 ++++++++++++++++++++--
+ 5 files changed, 55 insertions(+), 6 deletions(-)

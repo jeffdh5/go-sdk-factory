@@ -1,0 +1,12 @@
+commit 41d1c1610af537e1540e10a173e22f90a26c00e8
+Date: Sun Nov 29 18:32:44 2026 -0800
+Subject: fix: GenAI Client(evals) - Send SessionInput.state as session_state in create_evaluation_run
+
+PiperOrigin-RevId: 1032298878
+
+
+ agentplatform/_genai/evals.py                | 104 ++++++++++++++++++++++++++-
+ agentplatform/_genai/types/common.py         |   2 +-
+ agentplatform/_genai/types/evals.py          |  58 +++++++--------
+ tests/unit/agentplatform/genai/test_evals.py |  60 +++++++++++++---
+ 4 files changed, 184 insertions(+), 40 deletions(-)

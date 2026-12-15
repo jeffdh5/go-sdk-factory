@@ -1,0 +1,77 @@
+# Follows the reference Python SDK and opens one Go PR per upstream commit.
+name: sync-upstream
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # hourly
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  UPSTREAM_REPO: https://github.com/googleapis/python-aiplatform
+  UPSTREAM_PATHS: agentplatform/_genai tests/unit/agentplatform
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+
+      - name: Fetch upstream
+        run: git clone --filter=blob:none "$UPSTREAM_REPO" upstream
+
+      - name: Find new upstream commits
+        id: pending
+        run: |
+          base=$(grep -oE '[0-9a-f]{40}' UPSTREAM.md | head -1)
+          git -C upstream log --reverse --format=%H "$base"..origin/HEAD -- $UPSTREAM_PATHS > pending.txt
+          echo "count=$(wc -l < pending.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: One PR per commit
+        if: steps.pending.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGENT_CMD: ${{ vars.AGENT_CMD }}   # any coding-agent CLI that takes a prompt file
+        run: |
+          set -euo pipefail
+          while read -r sha; do
+            short=${sha:0:9}
+            branch="sync/$short"
+            git checkout -B "$branch"   # stacked on the previous sync branch, upstream order kept
+            rm -f SYNC_NOTES.md
+            python3 sync/triage.py upstream "$sha" sync/scope.txt > triage.json
+            bucket=$(python3 -c "import json;print(json.load(open('triage.json'))['bucket'])")
+            git -C upstream show "$sha" -- $UPSTREAM_PATHS > upstream.diff
+            git -C upstream checkout -q "$sha"
+
+            case "$bucket" in
+              skip-python-only|out-of-slice)
+                # nothing to port: just advance the pointer, record why
+                sed -i "s/[0-9a-f]\{40\}/$sha/" UPSTREAM.md
+                printf '%s %s: %s\n' "$short" "$bucket" "$(git -C upstream log -1 --format=%s "$sha")" >> SKIPPED.md
+                ;;
+              *)
+                sed -e "s#{{SKILL_DIR}}#skill#; s#{{GO_DIR}}#.#; s#{{DIFF_FILE}}#upstream.diff#; s#{{TRIAGE_JSON}}#triage.json#; s#{{REF_DIR}}#upstream/agentplatform/_genai#" \
+                  sync/TRANSLATE_PROMPT.md > prompt.md
+                $AGENT_CMD prompt.md
+                go build ./... && go vet ./... && go test ./...
+                ;;
+            esac
+
+            git add -A ':!upstream' ':!pending.txt' ':!triage.json' ':!upstream.diff' ':!prompt.md'
+            git commit -m "sync: $(git -C upstream log -1 --format=%s "$sha") (upstream $short)"
+            git push -f origin "$branch"
+            label=$([ "$bucket" = breaking ] && echo needs-human || echo "sync:$bucket")
+            needs=$(grep -c 'needs-human' DECISIONS.md || true)
+            gh pr create --head "$branch" --title "sync $short: $(git -C upstream log -1 --format=%s "$sha")" \
+              --body "$(cat SYNC_NOTES.md 2>/dev/null || echo 'No code change.')
+
+          Triage: \`$bucket\`. Open needs-human decisions: $needs." --label "$label" || true
+          done < pending.txt

@@ -1,0 +1,13 @@
+commit 5f33314b8afacd02b390ad9c1bbf9fbd10101a94
+Date: Wed Nov 25 13:34:20 2026 -0800
+Subject: feat: GenAI Client(evals) - Add get_import_evaluation_set_operation to poll an evaluation set import
+
+PiperOrigin-RevId: 1030159123
+
+
+ agentplatform/_genai/evals.py                      | 163 +++++++++++++++++++++
+ agentplatform/_genai/types/__init__.py             |  14 ++
+ agentplatform/_genai/types/common.py               |  74 ++++++++++
+ .../test_get_import_evaluation_set_operation.py    | 108 ++++++++++++++
+ tests/unit/agentplatform/genai/test_evals.py       |  68 +++++++++
+ 5 files changed, 427 insertions(+)

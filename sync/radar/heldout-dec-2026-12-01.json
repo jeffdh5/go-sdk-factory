@@ -1,0 +1,58 @@
+{
+ "repo": "/tmp/gk",
+ "package": [
+  "js/ai/src"
+ ],
+ "sweep_files": 20,
+ "usage_paths": [
+  "js/testapps",
+  "js/doc-snippets",
+  "samples"
+ ],
+ "as_of": "2026-12-01",
+ "features": {
+  "generate": {
+   "paths": [
+    "js/ai/src/generate.ts",
+    "js/ai/src/generate"
+   ],
+   "main": "export async function generate\\b",
+   "usage": "ai\\.generate\\("
+  },
+  "tool": {
+   "paths": [
+    "js/ai/src/tool.ts"
+   ],
+   "main": "export function defineTool",
+   "usage": "defineTool\\("
+  },
+  "prompt": {
+   "paths": [
+    "js/ai/src/prompt.ts"
+   ],
+   "main": "export function definePrompt",
+   "usage": "definePrompt\\(|ai\\.prompt\\("
+  },
+  "embedder": {
+   "paths": [
+    "js/ai/src/embedder.ts"
+   ],
+   "main": "export function defineEmbedder",
+   "usage": "ai\\.embed\\(|defineEmbedder"
+  },
+  "evaluator": {
+   "paths": [
+    "js/ai/src/evaluator.ts"
+   ],
+   "main": "export function defineEvaluator",
+   "usage": "ai\\.evaluate\\(|defineEvaluator"
+  },
+  "model_middleware": {
+   "paths": [
+    "js/ai/src/model/middleware.ts"
+   ],
+   "main": "export function (simulateSystemPrompt|augmentWithContext|retry|fallback)",
+   "usage": "augmentWithContext|simulateSystemPrompt|downloadRequestMedia"
+  }
+ }
+}

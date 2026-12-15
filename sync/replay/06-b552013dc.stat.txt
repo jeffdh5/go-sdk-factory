@@ -1,0 +1,11 @@
+commit b552013dc36ed8193a8507028a7f6e5e17f8f035
+Date: Tue Dec 8 14:11:24 2026 -0800
+Subject: fix: GenAI Client(evals) - Add HTTP 529 to retryable status codes
+
+PiperOrigin-RevId: 1039432400
+
+
+ agentplatform/_genai/_evals_constant.py        |  1 +
+ agentplatform/_genai/_evals_metric_handlers.py | 26 +++++++-------------------
+ tests/unit/agentplatform/genai/test_evals.py   | 10 ++++++----
+ 3 files changed, 14 insertions(+), 23 deletions(-)

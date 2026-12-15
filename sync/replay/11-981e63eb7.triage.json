@@ -1,0 +1,22 @@
+{
+ "sha": "981e63eb7",
+ "subject": "feat: GenAI Client(evals) - Show Harbor rewards in the results of get_evaluation_run",
+ "bucket": "translate",
+ "reasons": [
+  "in-scope methods: get_evaluation_run",
+  "handwritten logic changes"
+ ],
+ "files": {
+  "generated": [],
+  "handwritten": [
+   "agentplatform/_genai/_evals_common.py",
+   "agentplatform/_genai/_evals_constant.py"
+  ],
+  "types": [],
+  "tests": [
+   "tests/unit/agentplatform/genai/replays/conftest.py",
+   "tests/unit/agentplatform/genai/replays/test_get_evaluation_run.py",
+   "tests/unit/agentplatform/genai/test_evals.py"
+  ]
+ }
+}

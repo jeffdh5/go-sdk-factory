@@ -1,0 +1,21 @@
+{
+ "sha": "4019ef60f",
+ "subject": "feat: GenAI Client(evals) - Add Harbor task and error fields to evaluation item results",
+ "bucket": "translate",
+ "reasons": [
+  "in-scope methods: get_evaluation_item",
+  "type changes"
+ ],
+ "files": {
+  "generated": [],
+  "handwritten": [],
+  "types": [
+   "agentplatform/_genai/types/__init__.py",
+   "agentplatform/_genai/types/common.py",
+   "agentplatform/_genai/types/evals.py"
+  ],
+  "tests": [
+   "tests/unit/agentplatform/genai/test_evals.py"
+  ]
+ }
+}

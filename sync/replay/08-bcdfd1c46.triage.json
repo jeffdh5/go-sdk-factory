@@ -1,0 +1,25 @@
+{
+ "sha": "bcdfd1c46",
+ "subject": "feat: GenAI Client(evals) - Support Harbor coding agents in create_evaluation_run",
+ "bucket": "translate",
+ "reasons": [
+  "in-scope methods: create_evaluation_run, RubricMetric",
+  "type changes",
+  "handwritten logic changes"
+ ],
+ "files": {
+  "generated": [
+   "agentplatform/_genai/evals.py"
+  ],
+  "handwritten": [
+   "agentplatform/_genai/_evals_common.py"
+  ],
+  "types": [
+   "agentplatform/_genai/types/common.py"
+  ],
+  "tests": [
+   "tests/unit/agentplatform/genai/replays/test_create_evaluation_run.py",
+   "tests/unit/agentplatform/genai/test_evals.py"
+  ]
+ }
+}
