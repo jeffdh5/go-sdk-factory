@@ -171,6 +171,7 @@ def run_agent(prompt, cwd, dry_run):
 
 def prompt(name, **kw):
     text = open(os.path.join(KIT, "bot", "prompts", name)).read()
+    text += "\n\n" + open(os.path.join(KIT, "bot", "prompts", "POLICY.md")).read()
     for k, v in kw.items():
         text = text.replace("{{" + k + "}}", str(v))
     return text
@@ -233,10 +234,12 @@ def classify(tri, diff_text):
         return "skip", False, [bucket] + tri.get("reasons", [])
     added, removed = surface_change(diff_text)
     reasons = list(tri.get("reasons", []))
+    # the bot never removes: upstream removals/renames become Go deprecations (an RFC,
+    # merged on silence like any RFC). removal is a human's call in the deprecation review.
     if bucket == "breaking":
-        return "rfc", True, reasons + ["upstream declares a breaking change"]
+        return "rfc", False, reasons + ["upstream declares a breaking change: deprecate on the Go side, never remove"]
     if removed:
-        return "rfc", True, reasons + ["removes or renames public surface: " + ", ".join(removed)]
+        return "rfc", False, reasons + ["upstream removes or renames: " + ", ".join(removed) + " -> deprecate on the Go side, never remove"]
     if added:
         return "rfc", False, reasons + ["adds public surface: " + ", ".join(added)]
     return "sync", False, reasons
@@ -348,10 +351,10 @@ def decide(meta, pr, t):
 
 
 def needs_explicit(meta, pr):
-    """Removals/renames the classifier saw, or a breaking change CI measured
-    (apidiff labels the PR semver:major). Silence never merges either."""
+    """The bot may deprecate but never break. If CI measured a breaking change
+    (apidiff labels semver:major, or `breaking` in v0), silence never merges it."""
     return bool(meta.get("explicit")) or any(
-        l["name"] == "semver:major" for l in pr.get("labels", []))
+        l["name"] in ("semver:major", "breaking") for l in pr.get("labels", []))
 
 
 # ---------------------------------------------------------------- actions

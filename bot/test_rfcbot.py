@@ -119,9 +119,11 @@ class Classify(unittest.TestCase):
         self.assertIn("create_evaluation_dataset", reasons[-1])
         self.assertNotIn("_helper", reasons[-1])
 
-    def test_removed_public_method_needs_explicit(self):
+    def test_upstream_removal_becomes_deprecation_rfc(self):
         diff = "-    def batch_evaluate(self, *, dataset):\n"
-        self.assertEqual(rfcbot.classify({"bucket": "translate"}, diff)[:2], ("rfc", True))
+        kind, explicit, reasons = rfcbot.classify({"bucket": "translate"}, diff)
+        self.assertEqual((kind, explicit), ("rfc", False))
+        self.assertIn("deprecate", reasons[-1])
 
     def test_signature_change_of_same_name_is_not_surface_change(self):
         diff = "-    def evaluate(self, *, dataset):\n+    def evaluate(self, *, dataset, config=None):\n"
@@ -130,8 +132,11 @@ class Classify(unittest.TestCase):
     def test_new_type_is_rfc(self):
         self.assertEqual(rfcbot.classify({"bucket": "translate"}, "+class HarborTask(BaseModel):\n")[0], "rfc")
 
-    def test_breaking_needs_explicit(self):
-        self.assertEqual(rfcbot.classify({"bucket": "breaking"}, "")[:2], ("rfc", True))
+    def test_upstream_breaking_becomes_deprecation_rfc(self):
+        self.assertEqual(rfcbot.classify({"bucket": "breaking"}, "")[:2], ("rfc", False))
+
+    def test_v0_breaking_label_never_merges_on_silence(self):
+        self.assertEqual(rfcbot.decide(meta(), pr(labels=["breaking"]), at(100))[0], "nudge")
 
 
 class Meta(unittest.TestCase):
