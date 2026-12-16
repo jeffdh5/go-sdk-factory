@@ -123,7 +123,7 @@ class Classify(unittest.TestCase):
         diff = "-    def batch_evaluate(self, *, dataset):\n"
         kind, explicit, reasons = rfcbot.classify({"bucket": "translate"}, diff)
         self.assertEqual((kind, explicit), ("rfc", False))
-        self.assertIn("deprecate", reasons[-1])
+        self.assertIn("removal policy", reasons[-1])
 
     def test_signature_change_of_same_name_is_not_surface_change(self):
         diff = "-    def evaluate(self, *, dataset):\n+    def evaluate(self, *, dataset, config=None):\n"
@@ -135,8 +135,8 @@ class Classify(unittest.TestCase):
     def test_upstream_breaking_becomes_deprecation_rfc(self):
         self.assertEqual(rfcbot.classify({"bucket": "breaking"}, "")[:2], ("rfc", False))
 
-    def test_v0_breaking_label_never_merges_on_silence(self):
-        self.assertEqual(rfcbot.decide(meta(), pr(labels=["breaking"]), at(100))[0], "nudge")
+    def test_v0_breaking_merges_on_silence(self):
+        self.assertEqual(rfcbot.decide(meta(), pr(labels=["breaking", "semver:minor"]), at(100))[0], "accept")
 
 
 class Meta(unittest.TestCase):

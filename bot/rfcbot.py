@@ -169,9 +169,20 @@ def run_agent(prompt, cwd, dry_run):
         raise RuntimeError(f"agent exited {r.returncode}")
 
 
+PHASE = "v0"
+
+
+def phase(repo):
+    """'v0' before the human-gated v1.0.0, else 'v1+'. Decides the removal policy."""
+    r = subprocess.run(["git", "-C", repo, "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*"],
+                       capture_output=True, text=True)
+    tag = r.stdout.strip()
+    return "v1+" if tag and not tag.startswith("v0.") else "v0"
+
+
 def prompt(name, **kw):
     text = open(os.path.join(KIT, "bot", "prompts", name)).read()
-    text += "\n\n" + open(os.path.join(KIT, "bot", "prompts", "POLICY.md")).read()
+    text += "\n\n" + open(os.path.join(KIT, "bot", "prompts", "POLICY.md")).read().replace("{{PHASE}}", PHASE)
     for k, v in kw.items():
         text = text.replace("{{" + k + "}}", str(v))
     return text
@@ -234,12 +245,13 @@ def classify(tri, diff_text):
         return "skip", False, [bucket] + tri.get("reasons", [])
     added, removed = surface_change(diff_text)
     reasons = list(tri.get("reasons", []))
-    # the bot never removes: upstream removals/renames become Go deprecations (an RFC,
-    # merged on silence like any RFC). removal is a human's call in the deprecation review.
+    # removals/renames are an RFC (design matters), merged on silence like any RFC.
+    # v0: the Go side removes too, and the PR is titled BREAKING. v1+: the Go side only
+    # deprecates; removing is a human's call in the deprecation review (POLICY.md).
     if bucket == "breaking":
-        return "rfc", False, reasons + ["upstream declares a breaking change: deprecate on the Go side, never remove"]
+        return "rfc", False, reasons + ["upstream declares a breaking change (follow the removal policy for this phase)"]
     if removed:
-        return "rfc", False, reasons + ["upstream removes or renames: " + ", ".join(removed) + " -> deprecate on the Go side, never remove"]
+        return "rfc", False, reasons + ["upstream removes or renames: " + ", ".join(removed) + " (follow the removal policy for this phase)"]
     if added:
         return "rfc", False, reasons + ["adds public surface: " + ", ".join(added)]
     return "sync", False, reasons
@@ -351,10 +363,11 @@ def decide(meta, pr, t):
 
 
 def needs_explicit(meta, pr):
-    """The bot may deprecate but never break. If CI measured a breaking change
-    (apidiff labels semver:major, or `breaking` in v0), silence never merges it."""
+    """From v1 on the bot may deprecate but never break: if CI measured a breaking change
+    (apidiff labels semver:major), silence never merges it. In v0 breaking changes are
+    fine (labeled `breaking`, titled BREAKING) and merge like anything else."""
     return bool(meta.get("explicit")) or any(
-        l["name"] in ("semver:major", "breaking") for l in pr.get("labels", []))
+        l["name"] == "semver:major" for l in pr.get("labels", []))
 
 
 # ---------------------------------------------------------------- actions
@@ -452,7 +465,25 @@ def kick_ci(branch):
           else f"warning: could not dispatch {wf} ({r.stderr.strip()})")
 
 
+def agent_says_breaking(repo):
+    """The agent marks advertised-behavior breaks (which apidiff can't see) with a
+    '## Breaking changes' section in SYNC_NOTES.md or the RFC it wrote."""
+    paths = [os.path.join(repo, "SYNC_NOTES.md")]
+    rfcs = os.path.join(repo, "rfcs")
+    if os.path.isdir(rfcs):
+        paths += [os.path.join(rfcs, f) for f in os.listdir(rfcs) if f.endswith(".md") and f != "README.md"]
+    changed = set(sh("git", "-C", repo, "diff", "--name-only", "HEAD~1", "HEAD", check=False).split())
+    for p in paths:
+        rel = os.path.relpath(p, repo)
+        if rel in changed and os.path.exists(p) and re.search(r"(?mi)^#+\s*breaking changes\s*$", open(p).read()):
+            return True
+    return False
+
+
 def open_pr(repo, branch, title, body, labels, dry_run):
+    if agent_says_breaking(repo) and not title.startswith("BREAKING:"):
+        title = "BREAKING: " + title
+        labels = list(labels) + ["breaking"]
     if dry_run:
         print(f"[dry-run] would open PR {title!r} from {branch} with labels {labels}")
         print(body)
@@ -693,6 +724,8 @@ def main():
     ap.add_argument("--repo", default=".")
     args = ap.parse_args()
     repo = os.path.abspath(args.repo)
+    global PHASE
+    PHASE = phase(repo)
     cfg = load_cfg(repo)
     {"watch": cmd_watch, "sweep": cmd_sweep, "plan": cmd_plan}[args.command](args, cfg, repo)
 
