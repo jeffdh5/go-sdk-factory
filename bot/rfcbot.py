@@ -342,9 +342,16 @@ def decide(meta, pr, t):
     deadline = start + dt.timedelta(hours=meta["window_hours"])
     if t < deadline:
         return "wait", f"window open until {iso(deadline)}"
-    if meta.get("explicit"):
+    if needs_explicit(meta, pr):
         return ("wait", "needs explicit approval (already nudged)") if meta.get("nudged") else ("nudge", "needs explicit approval")
     return "accept", f"no unresolved feedback by {iso(deadline)}"
+
+
+def needs_explicit(meta, pr):
+    """Removals/renames the classifier saw, or a breaking change CI measured
+    (apidiff labels the PR semver:major). Silence never merges either."""
+    return bool(meta.get("explicit")) or any(
+        l["name"] == "semver:major" for l in pr.get("labels", []))
 
 
 # ---------------------------------------------------------------- actions
@@ -417,6 +424,17 @@ def push(repo, branch, force=False):
     target = f"https://x-access-token:{token}@github.com/{slug_}.git" if slug_ and token else "origin"
     git(repo, "push", *(["-f"] if force else []), target, f"HEAD:refs/heads/{branch}")
     kick_ci(branch)
+
+
+def kick_release():
+    """Merges by the Actions token don't trigger the release workflow on main, so
+    dispatch it. It measures the bump with apidiff and tags patch/minor only.
+    Set RFCBOT_RELEASE_WORKFLOW="" to skip."""
+    wf = os.environ.get("RFCBOT_RELEASE_WORKFLOW", "release.yml")
+    if not wf or not os.environ.get("GITHUB_REPOSITORY"):
+        return
+    r = subprocess.run(["gh", "workflow", "run", wf, "--ref", "main"], capture_output=True, text=True)
+    print(f"dispatched {wf}" if r.returncode == 0 else f"warning: could not dispatch {wf} ({r.stderr.strip()})")
 
 
 def kick_ci(branch):
@@ -581,6 +599,7 @@ def merge(number, dry_run):
         print(f"[dry-run] would squash-merge #{number}")
         return
     gh("pr", "merge", str(number), "--squash", "--delete-branch")
+    kick_release()
 
 
 def address_feedback(pr, meta, feedback, cfg, repo, dry_run):
