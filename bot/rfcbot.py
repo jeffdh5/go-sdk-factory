@@ -480,9 +480,45 @@ def agent_says_breaking(repo):
     return False
 
 
+CC_RE = re.compile(r"^(\w+)(\([^)]*\))?(!)?:\s*")
+CC_TYPES = {"feat", "fix", "refactor", "perf", "docs", "test", "build", "ci", "chore", "revert", "rfc"}
+
+
+def bang(title):
+    """Mark a conventional-commit title breaking: `feat: x` -> `feat!: x`."""
+    m = CC_RE.match(title)
+    if not m:
+        return "chore!: " + title
+    if m.group(3):
+        return title
+    return title[:m.end(2) if m.group(2) else m.end(1)] + "!" + title[m.end(2) if m.group(2) else m.end(1):]
+
+
+def agent_change_type(repo):
+    """`change-type: <type>` line the agent writes atop SYNC_NOTES.md / its RFC, if any."""
+    for p in [os.path.join(repo, "SYNC_NOTES.md")] + sorted(
+            os.path.join(repo, "rfcs", f) for f in (os.listdir(os.path.join(repo, "rfcs"))
+                                                    if os.path.isdir(os.path.join(repo, "rfcs")) else [])):
+        if os.path.exists(p):
+            m = re.search(r"(?mi)^change-type:\s*(\w+)", open(p).read())
+            if m and m.group(1).lower() in CC_TYPES:
+                return m.group(1).lower()
+    return None
+
+
+def cc_title(repo, subject, default_type, suffix=""):
+    """Conventional-commit PR title. Type: the agent's call, else upstream's own prefix,
+    else the default. Upstream's prefix is stripped from the subject."""
+    m = CC_RE.match(subject)
+    up_type = m.group(1).lower() if m and m.group(1).lower() in CC_TYPES else None
+    rest = subject[m.end():] if m else subject
+    typ = agent_change_type(repo) or up_type or default_type
+    return f"{typ}: {rest}{suffix}"
+
+
 def open_pr(repo, branch, title, body, labels, dry_run):
-    if agent_says_breaking(repo) and not title.startswith("BREAKING:"):
-        title = "BREAKING: " + title
+    if agent_says_breaking(repo):
+        title = bang(title)
         labels = list(labels) + ["breaking"]
     if dry_run:
         print(f"[dry-run] would open PR {title!r} from {branch} with labels {labels}")
@@ -553,7 +589,7 @@ def cmd_watch(args, cfg, repo):
                 "last_bot_update": iso(t), "window_hours": cfg["sync_window_hours"], "explicit": False, "round": 1}
         body = "upstream commits with nothing to port. this only moves `UPSTREAM.md` and logs them in `SKIPPED.md`:\n\n" + \
             "\n".join(f"- `{s['sha'][:9]}` {s['subject']} ({s['why']})" for s in skips)
-        open_pr(repo, branch, f"sync: skip {len(skips)} upstream commit(s)", with_meta(body + "\n\n" + window_text(meta), meta),
+        open_pr(repo, branch, f"chore: skip {len(skips)} upstream commit(s)", with_meta(body + "\n\n" + window_text(meta), meta),
                 [LABEL, "rfcbot:sync"], args.dry_run)
         return
 
@@ -579,7 +615,7 @@ def cmd_watch(args, cfg, repo):
         body = (f"ports upstream `{short}`: {chunk['subject']}\n\nwhy no RFC: no public surface added or removed "
                 f"({'; '.join(chunk['reasons']) or 'wire/behavior change only'}).\n\n"
                 f"also skipped (nothing to port):\n{skipped_lines}\n\n### sync notes\n{notes}\n\n{window_text(meta)}")
-        open_pr(repo, branch, f"sync {short}: {chunk['subject']}", with_meta(body, meta), [LABEL, "rfcbot:sync"], args.dry_run)
+        open_pr(repo, branch, cc_title(repo, chunk['subject'], "chore", f" (upstream {short})"), with_meta(body, meta), [LABEL, "rfcbot:sync"], args.dry_run)
         return
 
     # rfc
@@ -601,7 +637,7 @@ def cmd_watch(args, cfg, repo):
             f"why an RFC: {'; '.join(chunk['reasons'])}\n\n### summary\n{summary}\n\n"
             f"full design doc: `{rfc_path}` (in this PR). merging this PR accepts the design; the bot then opens the implementation PR.\n\n"
             f"{window_text(meta)}")
-    open_pr(repo, branch, f"RFC {n:04d}: {chunk['subject']}", with_meta(body, meta), [LABEL, "rfc"], args.dry_run)
+    open_pr(repo, branch, f"rfc: RFC {n:04d}, {CC_RE.sub('', chunk['subject'])}", with_meta(body, meta), [LABEL, "rfc"], args.dry_run)
 
 
 def _read(repo, rel, default):
@@ -680,7 +716,7 @@ def implement_rfc(meta, rfc_pr, cfg, repo, dry_run):
     notes = _read(repo, "SYNC_NOTES.md", "see diff")
     body = (f"implements `{meta['rfc']}` (accepted in #{rfc_pr}) for upstream `{short}`.\n\n"
             f"if the code doesn't match the accepted design, say so here.\n\n### sync notes\n{notes}\n\n{window_text(m2)}")
-    open_pr(repo, branch, f"implement {os.path.basename(meta['rfc'])[:-3]}", with_meta(body, m2),
+    open_pr(repo, branch, cc_title(repo, f"implement {os.path.basename(meta['rfc'])[:-3]}", "feat"), with_meta(body, m2),
             [LABEL, "rfcbot:impl"], dry_run)
 
 

@@ -16,10 +16,13 @@ Every PR (title, description, SYNC_NOTES.md, RFC) sorts each change into exactly
   error text, ordering nobody promised). Call it out, but it's not breaking.
 - **bug fix**: the code now does what its docs already said.
 - **feature**: purely additive.
-If any change is BREAKING, the PR title starts with `BREAKING: ` and the description opens with a
-`## Breaking changes` section: what broke, who's affected, and the one-line migration.
-CI also measures breaking API changes with apidiff and will add the prefix if you missed it, but
-apidiff can't see advertised-behavior breaks. That part is on you.
+PR titles are conventional commits, built by the bot. Help it:
+- make the first line of SYNC_NOTES.md (or your RFC) `change-type: <feat|fix|refactor|perf|docs|chore>`
+  for the most significant change (behavior change → `refactor` unless it's a fix)
+- if any change is BREAKING, add a `## Breaking changes` section: what broke, who's affected, and
+  the one-line migration. The bot then marks the title with `!` (`refactor!: …`, `feat!: …`)
+CI also measures breaking API changes with apidiff and adds the `!` if you missed it, but apidiff
+can't see advertised-behavior breaks. That part is on you.
 
 ### Removals depend on the phase
 - **v0** (before v1.0.0): breaking changes are fine. When upstream removes or renames something,

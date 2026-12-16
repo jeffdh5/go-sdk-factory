@@ -140,6 +140,20 @@ class Classify(unittest.TestCase):
 
 
 class Meta(unittest.TestCase):
+    def test_bang_marks_conventional_titles_breaking(self):
+        self.assertEqual(rfcbot.bang("refactor: drop X"), "refactor!: drop X")
+        self.assertEqual(rfcbot.bang("feat(evals): add Y"), "feat(evals)!: add Y")
+        self.assertEqual(rfcbot.bang("fix!: z"), "fix!: z")
+        self.assertEqual(rfcbot.bang("whatever"), "chore!: whatever")
+
+    def test_cc_title_uses_upstream_type_and_strips_it(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        self.assertEqual(rfcbot.cc_title(d, "docs: refresh notes", "chore", " (upstream abc)"), "docs: refresh notes (upstream abc)")
+        self.assertEqual(rfcbot.cc_title(d, "Refresh notes", "chore"), "chore: Refresh notes")
+        open(os.path.join(d, "SYNC_NOTES.md"), "w").write("change-type: refactor\n")
+        self.assertEqual(rfcbot.cc_title(d, "docs: refresh notes", "chore"), "refactor: refresh notes")
+
     def test_roundtrip(self):
         m = meta()
         body = rfcbot.with_meta("hello", m)
