@@ -8,6 +8,7 @@
 #
 # rules:
 #   major  apidiff reports an incompatible change in any package, or a package was removed
+#          (in v0 that's a minor instead, with breaking=true: v0 has no compat promise)
 #   minor  only compatible (additive) changes
 #   patch  exported API identical, but files changed
 #   none   nothing changed since the tag
@@ -56,9 +57,14 @@ for p in $old_pkgs; do
 done
 for p in $new_pkgs; do grep -qx "$p" <<<"$old_pkgs" || { compatible=1; report+=$'\n'"package added: $p"; }; done
 
-if (( incompatible )); then bump=major; next="v$((bmaj+1)).0.0"
+breaking=false
+if (( incompatible && bmaj == 0 )); then
+  # v0: no compat promise (Go convention). breaking changes ship as a minor;
+  # v1.0.0 is the human gate (/release major).
+  bump=minor; breaking=true; next="v0.$((bmin+1)).0"
+elif (( incompatible )); then bump=major; breaking=true; next="v$((bmaj+1)).0.0"
 elif (( compatible )); then bump=minor; next="v${bmaj}.$((bmin+1)).0"
 else bump=patch; next="v${bmaj}.${bmin}.$((bpat+1))"; fi
 
 [[ -n "$report" ]] && { echo "$report" >&2; [[ -n "${SEMVER_REPORT:-}" ]] && echo "$report" > "$SEMVER_REPORT"; }
-echo "bump=$bump base=$base next=$next cut=false"
+echo "bump=$bump base=$base next=$next cut=false breaking=$breaking"
