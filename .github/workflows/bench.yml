@@ -1,0 +1,111 @@
+name: bench
+
+# Port-and-score benchmark for the taste skill. Manual only: every run spends real money
+# from the capped Anthropic workspace. See bench/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      split:
+        description: which tasks (dev = hill-climb here; test = held out, milestones only)
+        type: choice
+        options: [dev, train, test]
+        default: dev
+      runs:
+        description: runs per task (1 = smoke; 3 = needed to call a change real)
+        type: choice
+        options: ["1", "2", "3"]
+        default: "1"
+      model:
+        description: model for the porting agent
+        type: string
+        default: claude-sonnet-5-5
+      label:
+        description: name for this result set (e.g. skill-v3.2, skill-v4-draft)
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.BENCH_FEDERATION_RULE_ID }}
+  ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+  ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.BENCH_SERVICE_ACCOUNT_ID }}
+  ANTHROPIC_WORKSPACE_ID: ${{ vars.BENCH_WORKSPACE_ID }}
+  ANTHROPIC_IDENTITY_TOKEN_FILE: /tmp/anthropic-oidc.jwt
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          split, runs = "${{ inputs.split }}", int("${{ inputs.runs }}")
+          tasks = sorted(os.listdir(f"bench/tasks/{split}"))
+          inc = [{"task": f"{split}/{t}", "seed": s} for t in tasks for s in range(runs)]
+          print("matrix=" + json.dumps({"include": inc}))
+          PY
+
+  run:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: tools
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          go install honnef.co/go/tools/cmd/staticcheck@latest
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+      - name: run task
+        env:
+          AGENT_CMD: claude -p --model ${{ inputs.model }} --allowedTools Bash,Read,Edit,Write,Glob,Grep
+          BENCH_MODEL: ${{ inputs.model }}
+          BENCH_SKILL_REF: ${{ inputs.label || github.sha }}
+        run: |
+          mkdir -p out
+          name=$(echo "${{ matrix.task }}" | tr / _)_${{ matrix.seed }}
+          python3 bench/run_task.py "bench/tasks/${{ matrix.task }}" --seed ${{ matrix.seed }} --out "out/$name.json" --work "$RUNNER_TEMP/w"
+      - name: keep the port (not for the held-out set)
+        if: always() && !startsWith(matrix.task, 'test/')
+        run: |
+          mkdir -p out/port && cp -r "$RUNNER_TEMP/w/port" out/port/ 2>/dev/null || true
+          cp "$RUNNER_TEMP/w/agent.log" out/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-${{ strategy.job-index }}
+          path: out/
+
+  report:
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: results
+      - run: |
+          { echo "## bench: ${{ inputs.split }} × ${{ inputs.runs }} (${{ inputs.label || github.sha }})"; echo
+            python3 bench/aggregate.py results; } >> "$GITHUB_STEP_SUMMARY"
+          python3 bench/aggregate.py results

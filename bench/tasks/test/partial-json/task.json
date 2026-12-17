@@ -1,0 +1,14 @@
+{
+  "id": "partial-json",
+  "split": "test",
+  "upstream": "https://github.com/promplate/partial-json-parser",
+  "commit": "e0aa5e2ec52ed81c2c5d7692d5fe81d01c4b0bc6",
+  "install": "pip install -e .",
+  "slice": "Parsing incomplete (streamed) JSON: parse_json/loads, ensure_json and fix with the Allow flags, plus the error types. Skip the myelin fast path (use_fast_fix) if you like; results must match.",
+  "slice_paths": ["src/partial_json_parser"],
+  "adapter": {
+    "loads": "args {json_string: str, allow: int (Allow bitmask)} -> the parsed value as plain JSON. NaN/Infinity/-Infinity become the strings \"NaN\", \"Infinity\", \"-Infinity\". Return an error where upstream raises.",
+    "ensure_json": "args {json_string, allow} -> the completed JSON string. Error where upstream raises.",
+    "fix": "args {json_string, allow} -> [head, tail] strings as upstream returns. Error where upstream raises."
+  }
+}

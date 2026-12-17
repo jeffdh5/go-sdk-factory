@@ -1,0 +1,13 @@
+{
+  "id": "langextract-chunking",
+  "split": "train",
+  "upstream": "https://github.com/google/langextract",
+  "commit": "0c2cd083f42a4ea5a38fdf6b135eca5e405cc271",
+  "install": "pip install -e .",
+  "slice": "The regex tokenizer and sentence-aware chunking (langextract/core/tokenizer.py RegexTokenizer, chunking.py ChunkIterator / TextChunk). Regression task: the skill rules were partly derived from this library.",
+  "slice_paths": ["langextract/core/tokenizer.py", "langextract/chunking.py"],
+  "adapter": {
+    "tokenize": "args {text} -> list of [token_type:int, start, end, first_token_after_newline] (char offsets in Python code points).",
+    "chunks": "args {text, max_char_buffer} -> list of chunk texts (strings) from ChunkIterator. Error where upstream raises."
+  }
+}

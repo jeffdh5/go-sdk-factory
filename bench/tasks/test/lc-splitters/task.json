@@ -1,0 +1,14 @@
+{
+  "id": "lc-splitters",
+  "split": "test",
+  "upstream": "https://github.com/langchain-ai/langchain",
+  "commit": "aec2da59d76f20c20f295cbef4340d095f370dd2",
+  "subdir": "libs/text-splitters",
+  "install": "pip install -e .",
+  "slice": "CharacterTextSplitter and RecursiveCharacterTextSplitter (langchain_text_splitters/character.py) plus the TextSplitter base behavior they use (chunk_size, chunk_overlap, length function, keep_separator, strip_whitespace, merging splits). Skip Documents/metadata, from_language and the language separator tables, tokenizer-based length functions, and every other splitter.",
+  "slice_paths": ["langchain_text_splitters/character.py", "langchain_text_splitters/base.py"],
+  "adapter": {
+    "character": "args {text, chunk_size, chunk_overlap, separator, is_separator_regex, keep_separator: false|true|\"start\"|\"end\", strip_whitespace} -> list of strings. length = character count (code points). Error where upstream raises.",
+    "recursive": "args {text, chunk_size, chunk_overlap, separators: [str]|null, is_separator_regex, keep_separator, strip_whitespace} -> list of strings. Same length function. Error where upstream raises."
+  }
+}

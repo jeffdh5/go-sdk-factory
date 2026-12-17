@@ -1,0 +1,12 @@
+{
+  "id": "semchunk",
+  "split": "test",
+  "upstream": "https://github.com/umarbutler/semchunk",
+  "commit": "dccb2f7fc2248e6266d6cbb1c0d986a3f192c3fe",
+  "install": "pip install -e .",
+  "slice": "semchunk.chunk: splitting text into semantically meaningful chunks under a token budget, with offsets and overlap. Skip the multiprocessing Chunker/chunkerify wrappers, tokenizer auto-loading, AI chunking models (chunking_model / isaacus_client), and ILGS documents.",
+  "slice_paths": ["src/semchunk/semchunk.py"],
+  "adapter": {
+    "chunk": "args {text, chunk_size: int, counter: \"words\"|\"chars\", offsets: bool, overlap: number|null}. counter is the token counter to pass: \"words\" = number of whitespace-separated words (len(s.split())), \"chars\" = number of characters (code points). Without offsets return the list of chunks; with offsets return [chunks, [[start,end],...]] where offsets are in Python code points. Error where upstream raises."
+  }
+}

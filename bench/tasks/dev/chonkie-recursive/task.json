@@ -1,0 +1,12 @@
+{
+  "id": "chonkie-recursive",
+  "split": "dev",
+  "upstream": "https://github.com/chonkie-inc/chonkie",
+  "commit": "664454b689d68614bcfc0b1d57fc2a28b5862825",
+  "install": "pip install -e .",
+  "slice": "RecursiveChunker with the character tokenizer and the default RecursiveRules (chunker/recursive.py, types/recursive.py, the Chunk type, and the CharacterTokenizer). Skip other tokenizers, recipes/hub loading, other chunkers, async/batch APIs.",
+  "slice_paths": ["src/chonkie/chunker/recursive.py", "src/chonkie/types/recursive.py", "src/chonkie/types/base.py", "src/chonkie/tokenizer.py"],
+  "adapter": {
+    "chunk": "args {text, chunk_size, min_characters_per_chunk} -> list of {text, start_index, end_index, token_count} (indexes in Python code points). Character tokenizer, default rules. Error where upstream raises."
+  }
+}

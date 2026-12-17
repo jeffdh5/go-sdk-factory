@@ -1,0 +1,135 @@
+//go:build bench
+
+// Harness-owned replay test, copied in by bench/run_task.py at scoring time.
+// It calls benchCall (the port's adapter, also behind the `bench` build tag) with
+// recorded upstream inputs and compares results. Do not edit.
+package {{PKG}}
+
+import (
+	"bufio"
+	"encoding/json"
+	"math"
+	"os"
+	"sort"
+	"testing"
+)
+
+type benchRec struct {
+	Name   string         `json:"name"`
+	Args   map[string]any `json:"args"`
+	Result any            `json:"result"`
+	Error  string         `json:"error"`
+}
+
+func benchNorm(v any) (any, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	var out any
+	err = json.Unmarshal(b, &out)
+	return out, err
+}
+
+func benchEqual(a, b any) bool {
+	switch x := a.(type) {
+	case float64:
+		y, ok := b.(float64)
+		return ok && (x == y || math.Abs(x-y) <= 1e-9*math.Max(1, math.Abs(x)))
+	case []any:
+		y, ok := b.([]any)
+		if !ok || len(x) != len(y) {
+			return false
+		}
+		for i := range x {
+			if !benchEqual(x[i], y[i]) {
+				return false
+			}
+		}
+		return true
+	case map[string]any:
+		y, ok := b.(map[string]any)
+		if !ok || len(x) != len(y) {
+			return false
+		}
+		for k, v := range x {
+			if w, ok := y[k]; !ok || !benchEqual(v, w) {
+				return false
+			}
+		}
+		return true
+	default:
+		return a == b
+	}
+}
+
+func TestBenchReplay(t *testing.T) {
+	f, err := os.Open(os.Getenv("BENCH_RECORDINGS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	total, passed := 0, 0
+	perName := map[string][2]int{}
+	var fails []map[string]any
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 64<<20)
+	for sc.Scan() {
+		var r benchRec
+		if json.Unmarshal(sc.Bytes(), &r) != nil {
+			continue
+		}
+		total++
+		ok, got := benchOne(r)
+		c := perName[r.Name]
+		c[1]++
+		if ok {
+			passed++
+			c[0]++
+		} else if len(fails) < 20 {
+			fails = append(fails, map[string]any{"name": r.Name, "args": r.Args, "want": r.Result, "want_error": r.Error, "got": got})
+		}
+		perName[r.Name] = c
+	}
+	names := make([]string, 0, len(perName))
+	for n := range perName {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	by := map[string]any{}
+	for _, n := range names {
+		by[n] = map[string]int{"passed": perName[n][0], "total": perName[n][1]}
+	}
+	rep, _ := json.MarshalIndent(map[string]any{"total": total, "passed": passed, "by_name": by, "first_failures": fails}, "", " ")
+	if p := os.Getenv("BENCH_REPORT"); p != "" {
+		_ = os.WriteFile(p, rep, 0o644)
+	}
+	t.Logf("replay: %d/%d", passed, total)
+}
+
+func benchOne(r benchRec) (ok bool, got any) {
+	defer func() {
+		if p := recover(); p != nil {
+			ok, got = false, map[string]any{"panic": p}
+		}
+	}()
+	res, err := benchCall(r.Name, r.Args)
+	if r.Error != "" {
+		return err != nil, map[string]any{"result": res, "err": errString(err)}
+	}
+	if err != nil {
+		return false, map[string]any{"err": err.Error()}
+	}
+	n, err := benchNorm(res)
+	if err != nil {
+		return false, map[string]any{"marshal": err.Error()}
+	}
+	return benchEqual(n, r.Result), n
+}
+
+func errString(err error) any {
+	if err == nil {
+		return nil
+	}
+	return err.Error()
+}
